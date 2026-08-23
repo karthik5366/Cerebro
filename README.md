@@ -2,15 +2,17 @@
 
 
 
-\[!\[.NET](https://img.shields.io/badge/.NET-8.0%20%7C%209.0-512BD4?logo=dotnet\&logoColor=white)](https://dotnet.microsoft.com/)
+\[!\[.NET](https://img.shields.io/badge/.NET-8.0%20%2F%2010.0-512BD4?logo=dotnet\&logoColor=white)](https://dotnet.microsoft.com/)
 
-\[!\[Entity Framework Core](https://img.shields.io/badge/Entity%20Framework-Core%208.0-512BD4?logo=nuget\&logoColor=white)](https://learn.microsoft.com/ef/core/)
+\[!\[Entity Framework Core](https://img.shields.io/badge/Entity%20Framework-Core%20SQL%20Server-512BD4?logo=nuget\&logoColor=white)](https://learn.microsoft.com/ef/core/)
 
 \[!\[OpenRouter AI](https://img.shields.io/badge/AI%20Engine-OpenRouter%20Free%20Tier-blue)](https://openrouter.ai/)
 
 \[!\[Database](https://img.shields.io/badge/Database-SQL%20Server%20LocalDB-CC292B?logo=microsoftsqlserver\&logoColor=white)](https://www.microsoft.com/sql-server)
 
-\[!\[License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+\[!\[Tests](https://img.shields.io/badge/Tests-xUnit%20Passing%20(6%2F6)-brightgreen?logo=xunit\&logoColor=white)](https://xunit.net/)
+
+\[!\[License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 
 
@@ -22,27 +24,29 @@
 
 
 
-\## ✨ Features
+\## ✨ Key Features
 
 
 
-\- 📂 \*\*Multi-Modal Document Ingestion:\*\* Upload up to 5 files simultaneously (`.pdf`, `.docx`, `.txt`, `.png`, `.jpg`, `.webp`) or paste raw lecture notes.
+\- 📂 \*\*Multi-Modal Document Ingestion:\*\* Upload up to 5 files simultaneously (`.pdf`, `.docx`, `.txt`, `.png`, `.jpg`, `.webp`) or paste raw lecture notes ($\\le$ 10 MB total).
 
-\- 🖼️ \*\*Vision AI Extraction:\*\* Reads diagrams, whiteboard photos, textbook snapshots, and slide screenshots via multimodal Vision LLMs.
+\- 🖼️ \*\*Vision AI Extraction:\*\* Directly processes diagrams, textbook snapshots, lecture slides, and whiteboard photos using multimodal Vision LLMs.
 
 \- ⚡ \*\*Configurable Practice Quizzes:\*\* Select question counts (\*\*5, 10, 15, or 25 questions\*\*) and difficulty (\*\*Easy, Medium, Hard, Comprehensive\*\*).
 
-\- 🚀 \*\*Instant Auto-Grading:\*\* Sub-millisecond deterministic server-side grading with green/red visual indicators and pedagogical conceptual explanations.
+\- 🚀 \*\*Deterministic Server-Side Grading:\*\* Sub-millisecond grading in pure C# (zero token overhead on submission) with green/red visual indicators and conceptual explanations.
 
-\- 💬 \*\*Interactive Coursework Chatbot:\*\* Ask questions, request bulleted summaries, and explore analogies directly grounded in your uploaded materials.
+\- 💬 \*\*Interactive Coursework Chatbot:\*\* Real-time markdown Q\&A, bulleted summaries, and analogy explanations with instant thinking/typing animations.
 
 \- 🛡️ \*\*Anti-Cheating Study Hub:\*\* History review mode highlights mistakes only while hiding answer keys and explanations to encourage authentic retakes.
 
-\- 🖨️ \*\*Print / PDF Worksheet Engine:\*\* Formats exams and study summaries into clean, printable test sheets with one click.
+\- 🖨️ \*\*Print / PDF Worksheet Engine:\*\* Dedicated `@media print` engine that formats assessments into clean, printable test sheets with one click.
 
-\- 🔒 \*\*Role-Based Access Control (RBAC):\*\* Dedicated single SuperAdmin account (`admin@cerebro.local`) with 403 Access Denied protection for platform token analytics.
+\- 🔒 \*\*Role-Based Access Control (RBAC):\*\* Admin panel protected by `\[Authorize(Roles = "Admin")]` with token analytics and a custom 403 Access Denied security screen.
 
-\- 🧪 \*\*Automated Testing Suite:\*\* Companion xUnit test project validating domain grading rules and file parsing security.
+\- 👤 \*\*Session-Isolated Guest Sandboxes:\*\* Clean temporary trial workspaces for anonymous users with zero cross-account data leakage.
+
+\- 🧪 \*\*Automated Test Suite:\*\* Companion xUnit test suite validating domain grading logic and parser security guardrails.
 
 
 
@@ -50,23 +54,27 @@
 
 
 
-\## 🛠️ Tech Stack
+\## 🛠️ Technical Stack
 
 
 
-\- \*\*Backend:\*\* ASP.NET Core Razor Pages (C#)
+| Layer | Technology | Purpose |
 
-\- \*\*Database \& ORM:\*\* Entity Framework Core + SQL Server (LocalDB / Express)
+| :--- | :--- | :--- |
 
-\- \*\*Authentication:\*\* ASP.NET Core Identity with password hashing and session cookies
+| \*\*Backend Framework\*\* | ASP.NET Core Razor Pages (.NET 8 / 10) | Monolithic N-Tier Web API \& Server-Rendered UI |
 
-\- \*\*AI Orchestration:\*\* OpenRouter Free Models Router (`openrouter/free` — LLaMA 3.3 70B, Gemini 2.0 Flash, Gemma 2, Mistral)
+| \*\*Database \& ORM\*\* | Entity Framework Core + SQL Server LocalDB | 3NF relational data persistence and LINQ queries |
 
-\- \*\*Document Parsers:\*\* `PdfPig` (PDF), `System.IO.Compression` (Word `.docx` OpenXML), and Base64 Data URI (Images)
+| \*\*Authentication\*\* | ASP.NET Core Identity | Cookie auth, role management, and password hashing |
 
-\- \*\*Frontend:\*\* Bootstrap 5.3, Plus Jakarta Sans, Bootstrap Icons, `marked.js`
+| \*\*AI Inference\*\* | OpenRouter Free Router (`openrouter/free`) | Zero-cost LLM orchestration (LLaMA 3.3, Gemini, Mistral) |
 
-\- \*\*Testing:\*\* xUnit + Moq
+| \*\*Document Parsers\*\* | `PdfPig`, `System.IO.Compression` (OpenXML) | Server-side text parsing for PDFs, Word `.docx`, and text |
+
+| \*\*Frontend Styling\*\* | Bootstrap 5.3 + Plus Jakarta Sans + `marked.js` | Responsive SaaS design with client-side Markdown rendering |
+
+| \*\*Quality Assurance\*\* | xUnit + Moq | Automated unit testing and assertions in Test Explorer |
 
 
 
@@ -80,15 +88,15 @@
 
 \### Prerequisites
 
-\- \[.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or \[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
+\- \[.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or \[.NET 10.0 SDK](https://dotnet.microsoft.com/download)
 
-\- \[Visual Studio 2022 / 2026](https://visualstudio.microsoft.com/) (with \*ASP.NET and web development\* workload) or VS Code
+\- \[Visual Studio 2022 / 2026](https://visualstudio.microsoft.com/) or VS Code
 
-\- A free API key from \[OpenRouter](https://openrouter.ai/keys) (Takes 30 seconds, no credit card required)
+\- A free API key from \[OpenRouter](https://openrouter.ai/keys) (Instant free signup, no credit card required)
 
 
 
-\### How to Run:
+\### Installation \& Execution:
 
 
 
@@ -96,52 +104,111 @@
 
 &#x20;  ```bash
 
-&#x20;  git clone https://github.com/your-username/Cerebro.git
+&#x20;  git clone https://github.com/karthik5366/Cerebro.git
 
 &#x20;  cd Cerebro
 
 
-    Set Your Free OpenRouter API Key:
-    code Bash
 
-    dotnet user-secrets set "AiService:ApiKey" "your_openrouter_api_key_here"
+&#x20;   Set Your Free OpenRouter API Key:
 
-    Run the Web Application:
-    code Bash
+&#x20;   code Bash
 
-    dotnet run --project Cerebro
 
-    Open your browser at http://localhost:5000 or https://localhost:7286.
 
-    Run the Automated Tests:
-    code Bash
+&#x20;   dotnet user-secrets set "AiService:ApiKey" "your\_openrouter\_api\_key\_here"
 
-    dotnet test Cerebro.Tests/Cerebro.Tests.csproj
+
+
+&#x20;   Run the Web Application:
+
+&#x20;   code Bash
+
+
+
+&#x20;   dotnet run
+
+
+
+&#x20;   Open your browser at http://localhost:5000 or https://localhost:7286.
+
+
+
+&#x20;   Run the Automated Tests:
+
+&#x20;   code Bash
+
+
+
+&#x20;   dotnet test ..\\Cerebro.Tests\\Cerebro.Tests.csproj
+
+
 
 🔑 Default Credentials
-Role	Email	Password	Access Level
-Administrator	admin@cerebro.local	Admin@123	Full Access + Admin Token Metrics
-Student	Any self-registered email	Custom	Study Studio, Quizzes, Chatbot, History
-Guest	Anonymous	N/A	Full testing access without login
+
+Role	Email	Password	Access Privileges
+
+Administrator	admin@cerebro.local	Admin@123	Full Platform Access + Admin Token Metrics
+
+Student	Any self-registered email	Custom	Study Studio, Quizzes, Chatbot, Score History
+
+Guest	Anonymous	N/A	Session-isolated temporary sandbox
+
 🗄️ Database Architecture (3NF Relational Model)
+
 code Text
 
+
+
 AspNetUsers (Identity)
-  ├── 1:M ──> StudyDocuments (Uploaded / Pasted Material)
-  │             └── 1:M ──> Quizzes (Generated Assessments)
-  │                           ├── 1:M ──> Questions (MCQ Options, Keys, Explanations)
-  │                           └── 1:M ──> QuizAttempts (Student Score Submissions)
-  └── 1:M ──> TokenLogs (Admin Audit Logging)
+
+&#x20; ├── 1:M ──> StudyDocuments (Uploaded / Pasted Course Materials)
+
+&#x20; │             └── 1:M ──> Quizzes (Generated Assessments)
+
+&#x20; │                           ├── 1:M ──> Questions (MCQ Options, Keys, Explanations)
+
+&#x20; │                           └── 1:M ──> QuizAttempts (Student Scores \& Timestamped Answers)
+
+&#x20; └── 1:M ──> TokenLogs (Admin Audit \& Token Consumption Logging)
 
 
-Anyone who forks or clones it can simply run:
-code Bash
 
-dotnet user-secrets set "AiService:ApiKey" "sk-or-v1-..."
-dotnet run
+🧪 Test Coverage Matrix
 
-and the entire app and database will initialize on their compute
+
+
+The companion Cerebro.Tests project includes 6 automated test cases:
+
+
+
+&#x20;   Grade\_AllCorrectAnswers\_Returns100Percent
+
+
+
+&#x20;   Grade\_AllIncorrectAnswers\_ReturnsZeroPercent
+
+
+
+&#x20;   Grade\_PartialSubmissions\_CalculatesCorrectly
+
+
+
+&#x20;   ParseFiles\_NullOrEmptyList\_ReturnsError
+
+
+
+&#x20;   ParseFiles\_InvalidExtension\_RejectsFile
+
+
+
+&#x20;   ParsePastedText\_TooShort\_ReturnsError
+
+
 
 📄 License
 
+
+
 This project is open-source under the MIT License.
+
