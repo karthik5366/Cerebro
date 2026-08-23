@@ -1,4 +1,4 @@
 <Solution>
-  <Project Path="../Cerebro.Tests/Cerebro.Tests.csproj" />
   <Project Path="Cerebro.csproj" />
+  <Project Path="Cerebro.Tests/Cerebro.Tests.csproj" />
 </Solution>
