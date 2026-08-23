@@ -1,4 +1,4 @@
-# 🧠 Cerebro.NET — Multi-Modal AI Study Companion
+# 🧠 Cerebro.NET — AI Study Companion
 
 [![.NET](https://img.shields.io/badge/.NET-8.0%20%2F%2010.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![Entity Framework Core](https://img.shields.io/badge/Entity%20Framework-Core%20SQL%20Server-512BD4?logo=nuget&logoColor=white)](https://learn.microsoft.com/ef/core/)
