@@ -1,0 +1,191 @@
+﻿@page
+@model Cerebro.Pages.IndexModel
+@{
+    ViewData["Title"] = "Study Studio";
+}
+
+<div class="container py-4" style="max-width: 1000px;">
+    <!-- Hero Header -->
+    <div class="text-center py-3 mb-4">
+        <div class="d-inline-flex align-items-center justify-content-center p-3 bg-primary-subtle text-primary rounded-circle mb-3 shadow-sm">
+            <span class="fs-1">🧠</span>
+        </div>
+        <h1 class="fw-bold text-dark mb-1">AI Study Companion Studio</h1>
+        <p class="text-muted fs-5 mx-auto" style="max-width: 650px;">
+            Upload up to 5 files (PDF, Word, TXT, Images) or paste notes. Chat with your materials or generate customized practice tests.
+        </p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="alert @(Model.IsError ? "alert-danger" : "alert-success") alert-dismissible fade show shadow-sm" role="alert">
+            <div class="d-flex align-items-center">
+                <i class="bi @(Model.IsError ? "bi-exclamation-triangle-fill" : "bi-check-circle-fill") me-2 fs-5"></i>
+                <div>@Model.Message</div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Main Creation Workspace -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white border-bottom p-3">
+            <ul class="nav nav-pills card-header-pills justify-content-center" id="creatorTab" role="tablist">
+                <li class="nav-item">
+                    <button class="nav-link active fw-bold px-4 py-2" id="upload-tab" data-bs-toggle="pill" data-bs-target="#tab-upload" type="button">
+                        <i class="bi bi-files me-2"></i> Upload Files (Up to 5)
+                    </button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link fw-bold px-4 py-2" id="paste-tab" data-bs-toggle="pill" data-bs-target="#tab-paste" type="button">
+                        <i class="bi bi-textarea-t me-2"></i> Paste Raw Notes
+                    </button>
+                </li>
+            </ul>
+        </div>
+
+        <div class="card-body p-4 p-md-5">
+            <div class="tab-content" id="creatorTabContent">
+                
+                <!-- TAB 1: Multi-File Ingestion -->
+                <div class="tab-pane fade show active" id="tab-upload">
+                    <form method="post" enctype="multipart/form-data" id="uploadForm">
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold text-secondary mb-2">
+                                Select up to 5 course files (PDF syllabus, Word docs, TXT, or slide photos &le; 10MB total):
+                            </label>
+                            <div class="p-4 border border-2 border-dashed rounded-3 text-center bg-light">
+                                <input type="file" name="DocumentFiles" id="docFilesInput" class="form-control form-control-lg fs-6" 
+                                       multiple accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" required onchange="updateFilesList(this)" />
+                                <div id="filesHint" class="text-muted small mt-2">Hold Ctrl / Cmd to select multiple files</div>
+                            </div>
+                        </div>
+
+                        <!-- Customized Study Options -->
+                        <div class="bg-light p-3 rounded-3 border mb-4">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold text-secondary">Number of Questions</label>
+                                    <select name="QuestionCount" class="form-select fw-semibold">
+                                        <option value="5" selected>5 Questions (Quick Active Recall)</option>
+                                        <option value="10">10 Questions (Standard Practice)</option>
+                                        <option value="15">15 Questions (Deep Review)</option>
+                                        <option value="25">25 Questions (Comprehensive Mock Exam)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold text-secondary">Difficulty Level</label>
+                                    <select name="Difficulty" class="form-select fw-semibold">
+                                        <option value="Easy">Easy (Fundamental Concepts)</option>
+                                        <option value="Medium" selected>Medium (Standard Exam Level)</option>
+                                        <option value="Hard">Hard (Applied Problem Solving)</option>
+                                        <option value="Comprehensive">Comprehensive (Mixed Difficulty)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Action Triggers with Validity Check -->
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-between">
+                            <button type="submit" asp-page-handler="UploadAndGenerateQuiz" class="btn btn-primary btn-lg flex-grow-1 fw-bold py-3 shadow-sm" onclick="return validateAndShowLoader('uploadForm', 'Generating your custom exam...')">
+                                ⚡ Generate Practice Quiz
+                            </button>
+                            <button type="submit" asp-page-handler="UploadAndChat" class="btn btn-dark btn-lg flex-grow-1 fw-bold py-3 shadow-sm" onclick="return validateAndShowLoader('uploadForm', 'Opening Study Chatbot...')">
+                                💬 Chat with Coursework
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- TAB 2: Direct Paste -->
+                <div class="tab-pane fade" id="tab-paste">
+                    <form method="post" id="pasteForm">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-secondary">Topic or Chapter Title</label>
+                            <input type="text" name="PastedTitle" class="form-control form-control-lg fs-6" placeholder="e.g. Operating Systems: Deadlocks & Memory" required />
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold text-secondary">Study Notes / Lecture Content</label>
+                            <textarea name="PastedContent" class="form-control" rows="6" placeholder="Paste your revision notes, summaries, or transcripts here..." required></textarea>
+                        </div>
+
+                        <!-- Options for Pasted Notes -->
+                        <div class="bg-light p-3 rounded-3 border mb-4">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold text-secondary">Number of Questions</label>
+                                    <select name="QuestionCount" class="form-select fw-semibold">
+                                        <option value="5" selected>5 Questions</option>
+                                        <option value="10">10 Questions</option>
+                                        <option value="15">15 Questions</option>
+                                        <option value="25">25 Questions</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold text-secondary">Difficulty Level</label>
+                                    <select name="Difficulty" class="form-select fw-semibold">
+                                        <option value="Easy">Easy</option>
+                                        <option value="Medium" selected>Medium</option>
+                                        <option value="Hard">Hard</option>
+                                        <option value="Comprehensive">Comprehensive</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-between">
+                            <button type="submit" asp-page-handler="PasteAndGenerateQuiz" class="btn btn-primary btn-lg flex-grow-1 fw-bold py-3 shadow-sm" onclick="return validateAndShowLoader('pasteForm', 'Crafting assessment from pasted notes...')">
+                                ⚡ Generate Practice Quiz
+                            </button>
+                            <button type="submit" asp-page-handler="PasteAndChat" class="btn btn-dark btn-lg flex-grow-1 fw-bold py-3 shadow-sm" onclick="return validateAndShowLoader('pasteForm', 'Opening Study Chatbot...')">
+                                💬 Chat with Pasted Notes
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Access to History -->
+    <div class="d-flex justify-content-between align-items-center p-3 bg-white rounded-3 border shadow-sm">
+        <div class="d-flex align-items-center">
+            <i class="bi bi-clock-history text-primary fs-3 me-3"></i>
+            <div>
+                <strong class="text-dark d-block">Study Hub & Past Assessments</strong>
+                <span class="text-muted small">View previous attempts, review mistakes without seeing answer keys, or retake quizzes.</span>
+            </div>
+        </div>
+        <a asp-page="/History" class="btn btn-outline-primary fw-bold">
+            Open Study Hub &rarr;
+        </a>
+    </div>
+</div>
+
+<!-- Modal Loading Spinner -->
+<div id="loadingOverlay" class="d-none position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-75 d-flex flex-column justify-content-center align-items-center text-white" style="z-index: 9999;">
+    <div class="spinner-border text-primary mb-3" style="width: 3.5rem; height: 3.5rem;" role="status"></div>
+    <h4 id="loadingText" class="fw-bold">Processing with AI...</h4>
+    <p class="text-white-50 small">Analyzing your course materials</p>
+</div>
+
+<script>
+    function updateFilesList(input) {
+        if (input.files && input.files.length > 0) {
+            let names = Array.from(input.files).map(f => f.name).join(", ");
+            document.getElementById('filesHint').innerHTML = `<strong class="text-success">${input.files.length} file(s) selected:</strong> ${names}`;
+        }
+    }
+
+    // Bug Fix: Only shows loader if browser form validation passes!
+    function validateAndShowLoader(formId, msg) {
+        const form = document.getElementById(formId);
+        if (form.checkValidity()) {
+            document.getElementById('loadingText').innerText = msg;
+            document.getElementById('loadingOverlay').classList.remove('d-none');
+            return true;
+        }
+        return true; // Let browser trigger the native "Please select a file" tooltip without showing the overlay
+    }
+</script>

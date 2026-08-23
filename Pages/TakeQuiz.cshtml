@@ -1,0 +1,110 @@
+﻿@page "{id:int}"
+@model Cerebro.Pages.TakeQuizModel
+@{
+    ViewData["Title"] = Model.Quiz?.Title ?? "Assessment";
+}
+
+<div class="container py-4">
+    <!-- Action Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 no-print">
+        <div>
+            <h2 class="fw-bold text-dark mb-1">📝 @Model.Quiz?.Title</h2>
+            <span class="text-muted small">Source Document: <strong>@Model.Quiz?.Document.FileName</strong></span>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" onclick="window.print()" class="btn btn-outline-dark fw-bold">
+                <i class="bi bi-printer me-1"></i> Export to PDF / Print
+            </button>
+            <a asp-page="/Index" class="btn btn-outline-secondary">&larr; Dashboard</a>
+        </div>
+    </div>
+
+    <!-- Print-Only Sheet Header -->
+    <div class="d-none print-only mb-4">
+        <h2 class="fw-bold">@Model.Quiz?.Title</h2>
+        <p class="text-muted">Assessment Worksheet &bull; Cerebro.NET AI Study Companion</p>
+        <hr />
+    </div>
+
+    @if (Model.IsGraded)
+    {
+        <div class="card border-0 shadow-sm mb-4 @(Model.ScorePercentage >= 70 ? "bg-success-subtle" : "bg-warning-subtle")">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h3 class="fw-bold @(Model.ScorePercentage >= 70 ? "text-success" : "text-dark") mb-1">
+                            🎯 Final Score: @Model.ScorePercentage.ToString("F1")%
+                        </h3>
+                        <p class="mb-0 text-muted">You scored <strong>@Model.CorrectCount</strong> out of <strong>@Model.Questions.Count</strong> correct.</p>
+                    </div>
+                    <span class="badge @(Model.ScorePercentage >= 70 ? "bg-success" : "bg-warning text-dark") fs-5 px-3 py-2">
+                        @(Model.ScorePercentage >= 70 ? "PASSED" : "REVIEW NEEDED")
+                    </span>
+                </div>
+            </div>
+        </div>
+    }
+
+    <form method="post">
+        @for (int i = 0; i < Model.Questions.Count; i++)
+        {
+            var q = Model.Questions[i];
+            var selected = Model.SubmittedAnswers.ContainsKey(q.Id) ? Model.SubmittedAnswers[q.Id] : "";
+            var isCorrect = Model.IsGraded && selected.Equals(q.CorrectOption, StringComparison.OrdinalIgnoreCase);
+
+            <div class="card mb-4 shadow-sm @(Model.IsGraded ? (isCorrect ? "border-success" : "border-danger") : "")">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
+                    <span class="fw-bold text-secondary">Question @q.OrderIndex of @Model.Questions.Count</span>
+                    @if (Model.IsGraded)
+                    {
+                        <span class="badge @(isCorrect ? "bg-success" : "bg-danger") px-3 py-2">
+                            @(isCorrect ? "✓ Correct (+1)" : "✗ Incorrect")
+                        </span>
+                    }
+                </div>
+                <div class="card-body p-4">
+                    <p class="fs-5 fw-semibold mb-3">@q.QuestionText</p>
+                    <div class="d-flex flex-column gap-2">
+                        @foreach (var opt in new[] { ("A", q.OptionA), ("B", q.OptionB), ("C", q.OptionC), ("D", q.OptionD) })
+                        {
+                            var isThisSelected = selected == opt.Item1;
+                            var highlightClass = "";
+                            if (Model.IsGraded)
+                            {
+                                if (opt.Item1.Equals(q.CorrectOption, StringComparison.OrdinalIgnoreCase)) highlightClass = "bg-success-subtle border-success fw-bold text-success-emphasis";
+                                else if (isThisSelected && !isCorrect) highlightClass = "bg-danger-subtle border-danger text-danger-emphasis";
+                            }
+
+                            <label class="border rounded-3 p-3 d-flex align-items-center cursor-pointer @highlightClass" style="cursor: pointer;">
+                                <input class="form-check-input me-3" type="radio" name="Answers[@q.Id]" value="@opt.Item1"
+                                @(isThisSelected ? "checked" : "") @(Model.IsGraded ? "disabled" : "") />
+                                <div><strong>@opt.Item1.</strong> @opt.Item2</div>
+                            </label>
+                        }
+                    </div>
+
+                    @if (Model.IsGraded && !string.IsNullOrEmpty(q.Explanation))
+                    {
+                        <div class="p-3 mt-3 bg-light border rounded-3 text-secondary small">
+                            <strong>💡 Conceptual Explanation:</strong> @q.Explanation
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="d-flex gap-3 mb-5 no-print">
+            @if (!Model.IsGraded)
+            {
+                <button type="submit" class="btn btn-primary btn-lg w-100 fw-bold py-3 shadow">
+                    Submit Answers for Instant Grading
+                </button>
+            }
+            else
+            {
+                <a asp-page="/History" class="btn btn-dark btn-lg w-100 fw-bold py-3">View Score History &rarr;</a>
+                <a asp-page="/Index" class="btn btn-outline-secondary btn-lg px-4">Dashboard</a>
+            }
+        </div>
+    </form>
+</div>

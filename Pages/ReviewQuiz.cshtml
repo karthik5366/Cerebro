@@ -1,0 +1,93 @@
+﻿@page "{id:int}"
+@model Cerebro.Pages.ReviewQuizModel
+@{
+    ViewData["Title"] = "Review Mistakes";
+}
+
+<div class="container py-4">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold text-dark mb-1">🔍 Exam Performance Review</h2>
+            <p class="text-muted mb-0">Quiz: <strong>@Model.Attempt?.Quiz.Title</strong> &bull; Completed: @Model.Attempt?.CompletedAtUtc.ToLocalTime().ToString("g")</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-page="/TakeQuiz" asp-route-id="@Model.Attempt?.QuizId" class="btn btn-success fw-bold">
+                <i class="bi bi-arrow-repeat me-1"></i> Retake This Quiz
+            </a>
+            <a asp-page="/History" class="btn btn-outline-secondary">&larr; Back to History</a>
+        </div>
+    </div>
+
+    <!-- Score Card -->
+    <div class="card shadow-sm border-0 mb-4 @(Model.Attempt?.ScorePercentage >= 70 ? "bg-success-subtle" : "bg-warning-subtle")">
+        <div class="card-body p-4 d-flex justify-content-between align-items-center">
+            <div>
+                <h3 class="fw-bold @(Model.Attempt?.ScorePercentage >= 70 ? "text-success" : "text-dark") mb-1">
+                    Recorded Score: @Model.Attempt?.ScorePercentage.ToString("F1")%
+                </h3>
+                <p class="mb-0 text-muted">You scored <strong>@Model.Attempt?.CorrectAnswers</strong> out of <strong>@Model.Attempt?.TotalQuestions</strong> correct.</p>
+            </div>
+            <div class="text-end">
+                <span class="badge @(Model.Attempt?.ScorePercentage >= 70 ? "bg-success" : "bg-danger") fs-5 px-3 py-2">
+                    @(Model.Attempt?.ScorePercentage >= 70 ? "PASSED" : "NEEDS RETAKE")
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notice Box on Hidden Answers -->
+    <div class="alert alert-light border shadow-sm mb-4">
+        <i class="bi bi-shield-check text-primary me-2 fs-5"></i>
+        <strong>Active-Recall Pedagogy Notice:</strong> This review highlights questions where you made mistakes, but hides the correct answer keys so you can study your notes and retake the test authentically.
+    </div>
+
+    <!-- Questions Mistake Breakdown -->
+    @for (int i = 0; i < Model.Questions.Count; i++)
+    {
+        var q = Model.Questions[i];
+        var submittedOpt = Model.SubmittedAnswers.ContainsKey(q.Id) ? Model.SubmittedAnswers[q.Id] : "None";
+        var isCorrect = string.Equals(submittedOpt, q.CorrectOption, StringComparison.OrdinalIgnoreCase);
+
+        <div class="card mb-4 shadow-sm @(isCorrect ? "border-success" : "border-danger")">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold text-secondary">Question @q.OrderIndex of @Model.Questions.Count</span>
+                <span class="badge @(isCorrect ? "bg-success" : "bg-danger") px-3 py-2">
+                    @(isCorrect ? "✓ Answered Correctly" : "✗ Mistake Made")
+                </span>
+            </div>
+            <div class="card-body p-4">
+                <h5 class="fw-bold mb-3">@q.QuestionText</h5>
+                
+                <div class="list-group mb-2">
+                    @foreach (var opt in new[] { ("A", q.OptionA), ("B", q.OptionB), ("C", q.OptionC), ("D", q.OptionD) })
+                    {
+                        var isSelectedByStudent = submittedOpt == opt.Item1;
+                        var cardClass = "";
+
+                        if (isSelectedByStudent)
+                        {
+                            cardClass = isCorrect ? "list-group-item-success fw-bold" : "list-group-item-danger fw-bold";
+                        }
+
+                        <div class="list-group-item @cardClass p-3">
+                            <span class="me-2"><strong>@opt.Item1.</strong> @opt.Item2</span>
+                            @if (isSelectedByStudent)
+                            {
+                                <span class="badge @(isCorrect ? "bg-success" : "bg-danger") float-end">
+                                    Your Submission: @opt.Item1
+                                </span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="text-center py-4">
+        <a asp-page="/TakeQuiz" asp-route-id="@Model.Attempt?.QuizId" class="btn btn-success btn-lg px-5 fw-bold shadow">
+            <i class="bi bi-arrow-repeat me-2"></i> Retake This Quiz Now
+        </a>
+    </div>
+</div>

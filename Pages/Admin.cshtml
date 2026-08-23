@@ -1,0 +1,82 @@
+﻿@page
+@model Cerebro.Pages.AdminModel
+@{
+    ViewData["Title"] = "Admin Dashboard";
+}
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold text-dark mb-1">🛠️ Administrator Dashboard</h2>
+            <p class="text-muted mb-0">Platform usage metrics, AI token consumption, and student activity.</p>
+        </div>
+        <a asp-page="/Index" class="btn btn-outline-secondary btn-sm">&larr; Return to Dashboard</a>
+    </div>
+
+    <!-- KPI Metric Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 bg-primary text-white p-3">
+                <div class="small text-uppercase opacity-75 fw-bold">Total Documents</div>
+                <div class="display-6 fw-bold">@Model.TotalDocuments</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 bg-success text-white p-3">
+                <div class="small text-uppercase opacity-75 fw-bold">Quizzes Generated</div>
+                <div class="display-6 fw-bold">@Model.TotalQuizzes</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 bg-info text-white p-3">
+                <div class="small text-uppercase opacity-75 fw-bold">Total Attempts</div>
+                <div class="display-6 fw-bold">@Model.TotalAttempts</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 bg-dark text-white p-3">
+                <div class="small text-uppercase opacity-75 fw-bold">Est. Tokens Used</div>
+                <div class="display-6 fw-bold">@Model.TotalTokensUsed</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detailed Logs Table -->
+    <div class="card shadow-sm">
+        <div class="card-header bg-white fw-bold py-3">
+            Platform AI Invocations & Token Audit Logs
+        </div>
+        <div class="card-body p-0">
+            @if (Model.Logs.Count == 0)
+            {
+                <div class="p-4 text-center text-muted">No audit logs recorded yet.</div>
+            }
+            else
+            {
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Student ID</th>
+                            <th>AI Model</th>
+                            <th>Prompt Tokens</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in Model.Logs)
+                        {
+                            <tr>
+                                <td>@log.TimestampUtc.ToLocalTime().ToString("g")</td>
+                                <td><code>@log.UserId</code></td>
+                                <td><span class="badge bg-secondary">@log.ModelName</span></td>
+                                <td>@log.PromptTokens tokens</td>
+                                <td><span class="badge bg-success">Success</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+</div>
