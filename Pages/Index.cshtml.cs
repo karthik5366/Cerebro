@@ -1,7 +1,6 @@
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using Cerebro.Data;
 using Cerebro.Models;
 using Cerebro.Models.Dtos;
@@ -14,18 +13,18 @@ public class IndexModel : PageModel
     private readonly ApplicationDbContext _db;
     private readonly IDocumentParserService _parser;
     private readonly IAiQuizService _ai;
-    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly ICurrentUserService _currentUserService;
 
     public IndexModel(
         ApplicationDbContext db,
         IDocumentParserService parser,
         IAiQuizService ai,
-        UserManager<ApplicationUser> userManager)
+        ICurrentUserService currentUserService)
     {
         _db = db;
         _parser = parser;
         _ai = ai;
-        _userManager = userManager;
+        _currentUserService = currentUserService;
     }
 
     [TempData] public string? Message { get; set; }
@@ -33,157 +32,120 @@ public class IndexModel : PageModel
 
     public void OnGet() { }
 
+    // Multi-File Upload -> Generate Custom Quiz
     public async Task<IActionResult> OnPostUploadAndGenerateQuizAsync(
         IList<IFormFile>? documentFiles,
         int questionCount = 5,
         string difficulty = "Medium")
     {
-        var currentUserId = await GetCurrentUserIdAsync();
+        var (valid, bundle, err) = await _parser.ParseFilesAsync(documentFiles);
+        if (!valid) return ReturnError(err);
 
-        var (valid, content, contentType, combinedName, sizeKb, err) = await _parser.ParseFilesAsync(documentFiles);
-        if (!valid)
-        {
-            Message = err;
-            IsError = true;
-            return Page();
-        }
-
-        var doc = new StudyDocument
-        {
-            UserId = currentUserId,
-            FileName = combinedName,
-            ContentType = contentType,
-            FileSizeKB = sizeKb,
-            ExtractedText = content,
-            UploadedAtUtc = DateTime.UtcNow
-        };
-        _db.StudyDocuments.Add(doc);
-        await _db.SaveChangesAsync();
-
-        var (success, dto, tokens, aiErr) = await _ai.GenerateQuizAsync(doc.ExtractedText, doc.ContentType, questionCount, difficulty);
-        if (!success || dto == null)
-        {
-            Message = aiErr;
-            IsError = true;
-            return Page();
-        }
-
-        var quiz = CreateQuizEntity(doc, dto, currentUserId, tokens);
-        _db.Quizzes.Add(quiz);
-        _db.TokenLogs.Add(new TokenLog { UserId = currentUserId, ModelName = "openrouter/free", PromptTokens = tokens, TimestampUtc = DateTime.UtcNow });
-        await _db.SaveChangesAsync();
-
-        return RedirectToPage("/TakeQuiz", new { id = quiz.Id });
+        return await ProcessAndGenerateQuizAsync(bundle, questionCount, difficulty);
     }
 
+    // Multi-File Upload -> Open Chatbot
     public async Task<IActionResult> OnPostUploadAndChatAsync(IList<IFormFile>? documentFiles)
     {
-        var currentUserId = await GetCurrentUserIdAsync();
+        var (valid, bundle, err) = await _parser.ParseFilesAsync(documentFiles);
+        if (!valid) return ReturnError(err);
 
-        var (valid, content, contentType, combinedName, sizeKb, err) = await _parser.ParseFilesAsync(documentFiles);
-        if (!valid)
-        {
-            Message = err;
-            IsError = true;
-            return Page();
-        }
-
-        var doc = new StudyDocument
-        {
-            UserId = currentUserId,
-            FileName = combinedName,
-            ContentType = contentType,
-            FileSizeKB = sizeKb,
-            ExtractedText = content,
-            UploadedAtUtc = DateTime.UtcNow
-        };
-        _db.StudyDocuments.Add(doc);
-        await _db.SaveChangesAsync();
-
+        var doc = await SaveDocumentBundleAsync(bundle);
         return RedirectToPage("/Chat", new { id = doc.Id });
     }
 
+    // Pasted Notes -> Generate Quiz
     public async Task<IActionResult> OnPostPasteAndGenerateQuizAsync(
         string? pastedTitle,
         string? pastedContent,
         int questionCount = 5,
         string difficulty = "Medium")
     {
-        var currentUserId = await GetCurrentUserIdAsync();
+        var (valid, bundle, err) = _parser.ParsePastedText(pastedContent);
+        if (!valid) return ReturnError(err);
 
-        var (valid, text, err) = _parser.ParsePastedText(pastedContent);
-        if (!valid)
-        {
-            Message = err;
-            IsError = true;
-            return Page();
-        }
-
-        var title = string.IsNullOrWhiteSpace(pastedTitle) ? "Pasted Notes" : pastedTitle.Trim();
-        var doc = new StudyDocument
-        {
-            UserId = currentUserId,
-            FileName = $"{title}.txt",
-            ContentType = "text/plain",
-            FileSizeKB = (int)(text.Length / 1024) + 1,
-            ExtractedText = text,
-            UploadedAtUtc = DateTime.UtcNow
-        };
-        _db.StudyDocuments.Add(doc);
-        await _db.SaveChangesAsync();
-
-        var (success, dto, tokens, aiErr) = await _ai.GenerateQuizAsync(doc.ExtractedText, doc.ContentType, questionCount, difficulty);
-        if (!success || dto == null)
-        {
-            Message = aiErr;
-            IsError = true;
-            return Page();
-        }
-
-        var quiz = CreateQuizEntity(doc, dto, currentUserId, tokens);
-        _db.Quizzes.Add(quiz);
-        _db.TokenLogs.Add(new TokenLog { UserId = currentUserId, ModelName = "openrouter/free", PromptTokens = tokens, TimestampUtc = DateTime.UtcNow });
-        await _db.SaveChangesAsync();
-
-        return RedirectToPage("/TakeQuiz", new { id = quiz.Id });
+        bundle.DisplayFileName = string.IsNullOrWhiteSpace(pastedTitle) ? "Pasted Notes" : pastedTitle.Trim();
+        return await ProcessAndGenerateQuizAsync(bundle, questionCount, difficulty);
     }
 
+    // Pasted Notes -> Open Chatbot
     public async Task<IActionResult> OnPostPasteAndChatAsync(string? pastedTitle, string? pastedContent)
     {
-        var currentUserId = await GetCurrentUserIdAsync();
+        var (valid, bundle, err) = _parser.ParsePastedText(pastedContent);
+        if (!valid) return ReturnError(err);
 
-        var (valid, text, err) = _parser.ParsePastedText(pastedContent);
-        if (!valid)
-        {
-            Message = err;
-            IsError = true;
-            return Page();
-        }
-
-        var title = string.IsNullOrWhiteSpace(pastedTitle) ? "Pasted Notes" : pastedTitle.Trim();
-        var doc = new StudyDocument
-        {
-            UserId = currentUserId,
-            FileName = $"{title}.txt",
-            ContentType = "text/plain",
-            FileSizeKB = (int)(text.Length / 1024) + 1,
-            ExtractedText = text,
-            UploadedAtUtc = DateTime.UtcNow
-        };
-        _db.StudyDocuments.Add(doc);
-        await _db.SaveChangesAsync();
-
+        bundle.DisplayFileName = string.IsNullOrWhiteSpace(pastedTitle) ? "Pasted Notes" : pastedTitle.Trim();
+        var doc = await SaveDocumentBundleAsync(bundle);
         return RedirectToPage("/Chat", new { id = doc.Id });
     }
 
-    private Quiz CreateQuizEntity(StudyDocument doc, AiQuizDto dto, string userId, int tokens)
+    // Unified DRY Generator Pipeline
+    private async Task<IActionResult> ProcessAndGenerateQuizAsync(ParsedDocumentBundle bundle, int questionCount, string difficulty)
+    {
+        var doc = await SaveDocumentBundleAsync(bundle);
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
+
+        var (success, dto, pTokens, cTokens, aiErr) = await _ai.GenerateQuizAsync(
+            bundle.CombinedText,
+            bundle.ImageBase64Uris,
+            questionCount,
+            difficulty);
+
+        if (!success || dto == null)
+        {
+            return ReturnError(aiErr);
+        }
+
+        var quiz = CreateSafeQuizEntity(doc, dto, currentUserId, pTokens, cTokens);
+        _db.Quizzes.Add(quiz);
+        _db.TokenLogs.Add(new TokenLog
+        {
+            UserId = currentUserId,
+            ModelName = "openrouter/free",
+            PromptTokens = pTokens,
+            CompletionTokens = cTokens,
+            TimestampUtc = DateTime.UtcNow
+        });
+
+        await _db.SaveChangesAsync();
+        return RedirectToPage("/TakeQuiz", new { id = quiz.Id });
+    }
+
+    private async Task<StudyDocument> SaveDocumentBundleAsync(ParsedDocumentBundle bundle)
+    {
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
+
+        // Serialize image URIs and text together if multimodal
+        var storedContent = bundle.ImageBase64Uris.Count > 0
+            ? JsonSerializer.Serialize(new { text = bundle.CombinedText, images = bundle.ImageBase64Uris })
+            : bundle.CombinedText;
+
+        var doc = new StudyDocument
+        {
+            UserId = currentUserId,
+            FileName = Truncate(bundle.DisplayFileName, 255),
+            ContentType = bundle.PrimaryContentType,
+            FileSizeKB = bundle.TotalSizeKB,
+            ExtractedText = storedContent,
+            UploadedAtUtc = DateTime.UtcNow
+        };
+
+        _db.StudyDocuments.Add(doc);
+        await _db.SaveChangesAsync();
+        return doc;
+    }
+
+    // DB Truncation Guard to prevent SQL Length Exceptions
+    private Quiz CreateSafeQuizEntity(StudyDocument doc, AiQuizDto dto, string userId, int pTokens, int cTokens)
     {
         var quiz = new Quiz
         {
             DocumentId = doc.Id,
             CreatedByUserId = userId,
-            Title = string.IsNullOrWhiteSpace(dto.Title) ? $"Quiz: {doc.FileName}" : dto.Title,
-            PromptTokensUsed = tokens,
+            Title = Truncate(string.IsNullOrWhiteSpace(dto.Title) ? $"Quiz: {doc.FileName}" : dto.Title, 200),
+            ModelUsed = "openrouter/free",
+            PromptTokensUsed = pTokens,
+            CompletionTokensUsed = cTokens,
             CreatedAtUtc = DateTime.UtcNow
         };
 
@@ -193,50 +155,29 @@ public class IndexModel : PageModel
             quiz.Questions.Add(new Question
             {
                 OrderIndex = idx++,
-                QuestionText = q.QuestionText,
-                OptionA = q.OptionA,
-                OptionB = q.OptionB,
-                OptionC = q.OptionC,
-                OptionD = q.OptionD,
-                CorrectOption = q.CorrectOption.ToUpperInvariant(),
-                Explanation = q.Explanation
+                QuestionText = Truncate(q.QuestionText, 1000),
+                OptionA = Truncate(q.OptionA, 500),
+                OptionB = Truncate(q.OptionB, 500),
+                OptionC = Truncate(q.OptionC, 500),
+                OptionD = Truncate(q.OptionD, 500),
+                CorrectOption = Truncate(q.CorrectOption.ToUpperInvariant(), 1),
+                Explanation = Truncate(q.Explanation, 1000)
             });
         }
 
         return quiz;
     }
 
-    // Resolves either real logged-in user ID or an isolated temporary Session Guest ID
-    private async Task<string> GetCurrentUserIdAsync()
+    private static string Truncate(string? val, int maxLen)
     {
-        if (User.Identity?.IsAuthenticated == true)
-        {
-            var loggedInUserId = _userManager.GetUserId(User);
-            if (!string.IsNullOrEmpty(loggedInUserId)) return loggedInUserId;
-        }
+        if (string.IsNullOrEmpty(val)) return string.Empty;
+        return val.Length <= maxLen ? val : val[..maxLen];
+    }
 
-        var guestId = HttpContext.Session.GetString("GuestSessionId");
-        if (string.IsNullOrEmpty(guestId))
-        {
-            guestId = $"guest_{Guid.NewGuid():N}";
-            HttpContext.Session.SetString("GuestSessionId", guestId);
-        }
-
-        if (!await _db.Users.AnyAsync(u => u.Id == guestId))
-        {
-            _db.Users.Add(new ApplicationUser
-            {
-                Id = guestId,
-                UserName = $"{guestId}@guest.local",
-                NormalizedUserName = $"{guestId.ToUpper()}@GUEST.LOCAL",
-                Email = $"{guestId}@guest.local",
-                NormalizedEmail = $"{guestId.ToUpper()}@GUEST.LOCAL",
-                EmailConfirmed = true,
-                SecurityStamp = Guid.NewGuid().ToString()
-            });
-            await _db.SaveChangesAsync();
-        }
-
-        return guestId;
+    private IActionResult ReturnError(string error)
+    {
+        Message = error;
+        IsError = true;
+        return Page();
     }
 }

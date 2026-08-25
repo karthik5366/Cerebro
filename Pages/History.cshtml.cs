@@ -1,21 +1,21 @@
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Cerebro.Data;
 using Cerebro.Models;
+using Cerebro.Services;
 
 namespace Cerebro.Pages;
 
 public class HistoryModel : PageModel
 {
     private readonly ApplicationDbContext _db;
-    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly ICurrentUserService _currentUserService;
 
-    public HistoryModel(ApplicationDbContext db, UserManager<ApplicationUser> userManager)
+    public HistoryModel(ApplicationDbContext db, ICurrentUserService currentUserService)
     {
         _db = db;
-        _userManager = userManager;
+        _currentUserService = currentUserService;
     }
 
     public List<QuizAttempt> Attempts { get; set; } = new();
@@ -26,27 +26,9 @@ public class HistoryModel : PageModel
 
     public async Task OnGetAsync()
     {
-        string currentUserId;
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
+        IsGuest = !User.Identity?.IsAuthenticated == true;
 
-        if (User.Identity?.IsAuthenticated == true)
-        {
-            currentUserId = _userManager.GetUserId(User) ?? "";
-            IsGuest = false;
-        }
-        else
-        {
-            currentUserId = HttpContext.Session.GetString("GuestSessionId") ?? "";
-            IsGuest = true;
-        }
-
-        if (string.IsNullOrEmpty(currentUserId))
-        {
-            Attempts = new List<QuizAttempt>();
-            SavedQuizzes = new List<Quiz>();
-            return;
-        }
-
-        // STRICT FILTER: Only loads data belonging to THIS exact user or session (Zero leakage)
         Attempts = await _db.QuizAttempts
             .Include(a => a.Quiz)
             .ThenInclude(q => q.Document)
@@ -62,10 +44,13 @@ public class HistoryModel : PageModel
             .ToListAsync();
     }
 
+    // P0 IDOR Fix: Ensure attempt belongs to user before deleting
     public async Task<IActionResult> OnPostDeleteAttemptAsync(int id)
     {
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
         var attempt = await _db.QuizAttempts.FindAsync(id);
-        if (attempt != null)
+
+        if (attempt != null && attempt.StudentId == currentUserId)
         {
             _db.QuizAttempts.Remove(attempt);
             await _db.SaveChangesAsync();

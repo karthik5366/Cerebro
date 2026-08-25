@@ -9,12 +9,19 @@ using Cerebro.Models.Dtos;
 
 namespace Cerebro.Services;
 
-// 1. Multi-File & Multi-Format Document Parser
+public class ParsedDocumentBundle
+{
+    public string CombinedText { get; set; } = string.Empty;
+    public List<string> ImageBase64Uris { get; set; } = new();
+    public string PrimaryContentType { get; set; } = "text/plain";
+    public string DisplayFileName { get; set; } = string.Empty;
+    public int TotalSizeKB { get; set; }
+}
+
 public interface IDocumentParserService
 {
-    Task<(bool IsValid, string ExtractedContent, string ContentType, string CombinedFileName, int TotalSizeKB, string ErrorMessage)>
-        ParseFilesAsync(IList<IFormFile>? files);
-    (bool IsValid, string ExtractedContent, string ErrorMessage) ParsePastedText(string? rawText);
+    Task<(bool IsValid, ParsedDocumentBundle Bundle, string ErrorMessage)> ParseFilesAsync(IList<IFormFile>? files);
+    (bool IsValid, ParsedDocumentBundle Bundle, string ErrorMessage) ParsePastedText(string? rawText);
 }
 
 public class DocumentParserService : IDocumentParserService
@@ -22,46 +29,45 @@ public class DocumentParserService : IDocumentParserService
     private const long MaxTotalFileSize = 10 * 1024 * 1024; // 10 MB aggregate limit
     private const int MaxFileCount = 5;
     private static readonly string[] AllowedTextExts = { ".txt", ".pdf", ".docx" };
-    private static readonly string[] AllowedImageExts = { ".png", ".jpg", ".jpeg", ".webp" };
+    private static readonly string[] AllowedImageExts = { ".png", ".jpg", ".jpeg", ".webp", ".gif" };
 
-    public async Task<(bool IsValid, string ExtractedContent, string ContentType, string CombinedFileName, int TotalSizeKB, string ErrorMessage)>
-        ParseFilesAsync(IList<IFormFile>? files)
+    public async Task<(bool IsValid, ParsedDocumentBundle Bundle, string ErrorMessage)> ParseFilesAsync(IList<IFormFile>? files)
     {
+        var bundle = new ParsedDocumentBundle();
+
         if (files == null || files.Count == 0)
-            return (false, "", "", "", 0, "Please select at least one file to upload.");
+            return (false, bundle, "Please select at least one file to upload.");
 
         if (files.Count > MaxFileCount)
-            return (false, "", "", "", 0, $"You can upload a maximum of {MaxFileCount} files per study session.");
+            return (false, bundle, $"You can upload a maximum of {MaxFileCount} files per study session.");
 
         long totalBytes = files.Sum(f => f.Length);
         if (totalBytes > MaxTotalFileSize)
-            return (false, "", "", "", 0, "Combined file size exceeds the 10 MB limit.");
+            return (false, bundle, "Combined file size exceeds the 10 MB limit.");
 
-        var combinedText = new StringBuilder();
+        var textBuilder = new StringBuilder();
         var fileNames = new List<string>();
-        string detectedContentType = "text/plain";
-        string lastImageUri = "";
 
         for (int i = 0; i < files.Count; i++)
         {
             var file = files[i];
             var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
 
-            // Strict upfront security check for invalid file extensions
             if (!AllowedTextExts.Contains(ext) && !AllowedImageExts.Contains(ext))
             {
-                return (false, "", "", "", 0, $"Unsupported file type for '{file.FileName}'. Allowed: .txt, .pdf, .docx, .png, .jpg, .jpeg, .webp");
+                return (false, bundle, $"Unsupported file type for '{file.FileName}'. Allowed: .txt, .pdf, .docx, .png, .jpg, .jpeg, .webp, .gif");
             }
 
             fileNames.Add(file.FileName);
 
             try
             {
+                string fileContent = "";
+
                 if (ext == ".txt")
                 {
                     using var reader = new StreamReader(file.OpenReadStream(), Encoding.UTF8);
-                    var text = await reader.ReadToEndAsync();
-                    combinedText.AppendLine($"\n--- Source [{file.FileName}] ---\n{text}");
+                    fileContent = await reader.ReadToEndAsync();
                 }
                 else if (ext == ".pdf")
                 {
@@ -70,7 +76,7 @@ public class DocumentParserService : IDocumentParserService
                     using var pdf = PdfDocument.Open(ms.ToArray());
                     var sb = new StringBuilder();
                     foreach (var page in pdf.GetPages()) sb.AppendLine(page.Text);
-                    combinedText.AppendLine($"\n--- Source [{file.FileName}] ---\n{sb}");
+                    fileContent = sb.ToString();
                 }
                 else if (ext == ".docx")
                 {
@@ -84,50 +90,70 @@ public class DocumentParserService : IDocumentParserService
                         var xDoc = XDocument.Load(entryStream);
                         XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
                         var texts = xDoc.Descendants(w + "t").Select(t => t.Value);
-                        combinedText.AppendLine($"\n--- Source [{file.FileName}] ---\n{string.Join(" ", texts)}");
+                        fileContent = string.Join(" ", texts);
                     }
                 }
                 else if (AllowedImageExts.Contains(ext))
                 {
+                    var mime = ext switch
+                    {
+                        ".png" => "image/png",
+                        ".webp" => "image/webp",
+                        ".gif" => "image/gif",
+                        _ => "image/jpeg"
+                    };
+
                     using var ms = new MemoryStream();
                     await file.CopyToAsync(ms);
                     var base64 = Convert.ToBase64String(ms.ToArray());
-                    var mime = ext == ".png" ? "image/png" : "image/jpeg";
-                    lastImageUri = $"data:{mime};base64,{base64}";
-                    detectedContentType = mime;
+                    bundle.ImageBase64Uris.Add($"data:{mime};base64,{base64}");
+                }
+
+                if (!string.IsNullOrWhiteSpace(fileContent))
+                {
+                    textBuilder.AppendLine($"\n\n==========================================");
+                    textBuilder.AppendLine($"=== ATTACHED FILE #{i + 1}: {file.FileName} ===");
+                    textBuilder.AppendLine($"==========================================");
+                    textBuilder.AppendLine(fileContent.Trim());
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return (false, "", "", "", 0, $"Error parsing '{file.FileName}': {ex.Message}");
+                return (false, bundle, $"Failed to parse '{file.FileName}'. File may be corrupt or encrypted.");
             }
         }
 
-        string finalContent = detectedContentType.StartsWith("image/") ? lastImageUri : combinedText.ToString().Trim();
-        if (string.IsNullOrWhiteSpace(finalContent))
-            return (false, "", "", "", 0, "No readable text or content found in uploaded files.");
+        bundle.CombinedText = textBuilder.ToString().Trim();
+        bundle.TotalSizeKB = (int)(totalBytes / 1024);
+        bundle.DisplayFileName = fileNames.Count == 1 ? fileNames[0] : $"{fileNames[0]} + {fileNames.Count - 1} other files";
+        bundle.PrimaryContentType = bundle.ImageBase64Uris.Count > 0 ? "multipart/vision" : "text/plain";
 
-        string combinedName = fileNames.Count == 1 ? fileNames[0] : $"{fileNames[0]} + {fileNames.Count - 1} other files";
-        int sizeKb = (int)(totalBytes / 1024);
+        if (string.IsNullOrWhiteSpace(bundle.CombinedText) && bundle.ImageBase64Uris.Count == 0)
+        {
+            return (false, bundle, "No readable text or images found in uploaded files.");
+        }
 
-        return (true, finalContent, detectedContentType, combinedName, sizeKb, "");
+        return (true, bundle, "");
     }
 
-    public (bool IsValid, string ExtractedContent, string ErrorMessage) ParsePastedText(string? rawText)
+    public (bool IsValid, ParsedDocumentBundle Bundle, string ErrorMessage) ParsePastedText(string? rawText)
     {
+        var bundle = new ParsedDocumentBundle();
         if (string.IsNullOrWhiteSpace(rawText) || rawText.Trim().Length < 20)
-            return (false, "", "Please paste at least 20 characters of study notes.");
+            return (false, bundle, "Please paste at least 20 characters of study notes.");
 
-        return (true, rawText.Trim(), "");
+        bundle.CombinedText = rawText.Trim();
+        bundle.PrimaryContentType = "text/plain";
+        bundle.TotalSizeKB = (int)(bundle.CombinedText.Length / 1024) + 1;
+        return (true, bundle, "");
     }
 }
 
-// 2. Multimodal AI Quiz Service (OpenRouter Vision + Text)
 public interface IAiQuizService
 {
-    Task<(bool Success, AiQuizDto? Quiz, int Tokens, string ErrorMessage)> GenerateQuizAsync(
-        string content,
-        string contentType,
+    Task<(bool Success, AiQuizDto? Quiz, int PromptTokens, int CompletionTokens, string ErrorMessage)> GenerateQuizAsync(
+        string textContent,
+        List<string> imageUris,
         int questionCount = 5,
         string difficulty = "Medium",
         CancellationToken ct = default);
@@ -149,20 +175,21 @@ public class AiQuizService : IAiQuizService
         _configuration = configuration;
     }
 
-    public async Task<(bool Success, AiQuizDto? Quiz, int Tokens, string ErrorMessage)> GenerateQuizAsync(
-        string content,
-        string contentType,
+    public async Task<(bool Success, AiQuizDto? Quiz, int PromptTokens, int CompletionTokens, string ErrorMessage)> GenerateQuizAsync(
+        string textContent,
+        List<string> imageUris,
         int questionCount = 5,
         string difficulty = "Medium",
         CancellationToken ct = default)
     {
         var apiKey = _configuration["AiService:ApiKey"]?.Trim();
         var endpoint = _configuration["AiService:Endpoint"] ?? "https://openrouter.ai/api/v1/chat/completions";
-        var modelId = _configuration["AiService:ModelId"] ?? "openrouter/free";
+        string configuredModel = _configuration["AiService:ModelId"] ?? "openrouter/free";
+        const string fallbackVisionModel = "meta-llama/llama-3.2-11b-vision-instruct:free";
 
         if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Contains("YOUR_OPENROUTER") || apiKey.Contains("PASTE_"))
         {
-            return (false, null, 0, "OpenRouter API Key is missing. Please set it using: dotnet user-secrets set \"AiService:ApiKey\" \"your_key\"");
+            return (false, null, 0, 0, "OpenRouter API Key is missing. Please set it using: dotnet user-secrets set \"AiService:ApiKey\" \"your_key\"");
         }
 
         questionCount = Math.Clamp(questionCount, 5, 25);
@@ -171,12 +198,15 @@ public class AiQuizService : IAiQuizService
         You are an expert tutor. Analyze the provided study material and generate exactly {questionCount} multiple choice questions.
         Difficulty Level: {difficulty}.
         
+        CRITICAL INSTRUCTION:
+        If multiple files or sources are provided (indicated by === ATTACHED FILE === headers), you MUST distribute questions across ALL provided files proportionally.
+        
         STRICT RULES:
         1. Return ONLY a valid JSON object matching the schema below.
         2. Do NOT output markdown wraps (no ```json or ```).
         3. Each question must have exactly 4 options: optionA, optionB, optionC, optionD.
         4. correctOption must be exactly one letter: 'A', 'B', 'C', or 'D'.
-        5. explanation must be a clear pedagogical rationale for active recall.
+        5. explanation must be a clear pedagogical rationale.
 
         SCHEMA:
         {{
@@ -194,76 +224,131 @@ public class AiQuizService : IAiQuizService
           ]
         }}";
 
-        object userContent;
-        if (contentType.StartsWith("image/"))
+        var currentImages = new List<string>(imageUris);
+        string currentText = textContent;
+
+        for (int attempt = 1; attempt <= 2; attempt++)
         {
-            userContent = new object[]
+            string activeModel = (currentImages.Count > 0) ? fallbackVisionModel : configuredModel;
+
+            // Strict OpenAI schema formatting for user message content
+            object userContent;
+            if (currentImages.Count > 0)
             {
-                new { type = "text", text = $"Generate {questionCount} questions at {difficulty} difficulty from this study image:" },
-                new { type = "image_url", image_url = new { url = content } }
+                var contentParts = new List<object>();
+                if (!string.IsNullOrWhiteSpace(currentText))
+                {
+                    var safeText = TruncateSafely(currentText, 25000);
+                    contentParts.Add(new { type = "text", text = $"Study Material Context:\n{safeText}" });
+                }
+                foreach (var imgUri in currentImages)
+                {
+                    contentParts.Add(new { type = "image_url", image_url = new { url = imgUri } });
+                }
+                userContent = contentParts.ToArray(); // Correct: Array format for multimodal
+            }
+            else
+            {
+                var safeText = TruncateSafely(currentText, 25000);
+                userContent = $"Study Material Context:\n{safeText}"; // Correct: Plain string format for text-only
+            }
+
+            var payload = new
+            {
+                model = activeModel,
+                messages = new object[]
+                {
+                    new { role = "system", content = systemPrompt },
+                    new { role = "user", content = userContent }
+                },
+                temperature = 0.3
             };
-        }
-        else
-        {
-            var truncated = content.Length > 6500 ? content[..6500] : content;
-            userContent = $"Study Material:\n{truncated}";
-        }
 
-        var payload = new
-        {
-            model = modelId,
-            messages = new object[]
+            try
             {
-                new { role = "system", content = systemPrompt },
-                new { role = "user", content = userContent }
-            },
-            temperature = 0.3
-        };
+                using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {apiKey}");
+                request.Headers.Add("HTTP-Referer", "http://localhost:5000");
+                request.Headers.Add("X-Title", "Cerebro.NET");
+                request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
-        try
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {apiKey}");
-            request.Headers.Add("HTTP-Referer", "http://localhost:5000");
-            request.Headers.Add("X-Title", "Cerebro.NET");
-            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
 
-            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+                var response = await _httpClient.SendAsync(request, linkedCts.Token);
+                var responseBody = await response.Content.ReadAsStringAsync(linkedCts.Token);
 
-            var response = await _httpClient.SendAsync(request, linkedCts.Token);
-            var responseBody = await response.Content.ReadAsStringAsync(linkedCts.Token);
+                if (!response.IsSuccessStatusCode)
+                {
+                    int statusCode = (int)response.StatusCode;
 
-            if (!response.IsSuccessStatusCode)
-                return (false, null, 0, $"AI Provider Error ({response.StatusCode}): {responseBody}");
+                    if (statusCode == 401 || statusCode == 403 || statusCode == 404)
+                    {
+                        return (false, null, 0, 0, $"AI Provider Error ({statusCode}): {responseBody}");
+                    }
 
-            using var doc = JsonDocument.Parse(responseBody);
-            var resultText = doc.RootElement
-                .GetProperty("choices")[0]
-                .GetProperty("message")
-                .GetProperty("content")
-                .GetString() ?? "";
+                    if (attempt == 1)
+                    {
+                        if (currentImages.Count > 0 && statusCode == 400)
+                        {
+                            currentImages.Clear();
+                            currentText += "\n\n[Note: Slide images omitted during fallback. Questions generated from text notes.]";
+                        }
 
-            resultText = resultText.Trim();
-            if (resultText.StartsWith("```json", StringComparison.OrdinalIgnoreCase)) resultText = resultText[7..];
-            if (resultText.StartsWith("```", StringComparison.OrdinalIgnoreCase)) resultText = resultText[3..];
-            if (resultText.EndsWith("```", StringComparison.OrdinalIgnoreCase)) resultText = resultText[..^3];
-            resultText = resultText.Trim();
+                        await Task.Delay(1500, ct);
+                        continue;
+                    }
 
-            var quiz = JsonSerializer.Deserialize<AiQuizDto>(resultText, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (quiz != null && quiz.Questions.Count >= 1)
-                return (true, quiz, 1000, "");
+                    return (false, null, 0, 0, $"AI Provider Error ({response.StatusCode}): {responseBody}");
+                }
 
-            return (false, null, 0, "AI returned an incomplete question structure. Please retry.");
+                using var doc = JsonDocument.Parse(responseBody);
+
+                int promptTokens = 0;
+                int completionTokens = 0;
+                if (doc.RootElement.TryGetProperty("usage", out var usageEl))
+                {
+                    if (usageEl.TryGetProperty("prompt_tokens", out var pTok)) promptTokens = pTok.GetInt32();
+                    if (usageEl.TryGetProperty("completion_tokens", out var cTok)) completionTokens = cTok.GetInt32();
+                }
+
+                var resultText = doc.RootElement
+                    .GetProperty("choices")[0]
+                    .GetProperty("message")
+                    .GetProperty("content")
+                    .GetString() ?? "";
+
+                resultText = resultText.Trim();
+                if (resultText.StartsWith("```json", StringComparison.OrdinalIgnoreCase)) resultText = resultText[7..];
+                if (resultText.StartsWith("```", StringComparison.OrdinalIgnoreCase)) resultText = resultText[3..];
+                if (resultText.EndsWith("```", StringComparison.OrdinalIgnoreCase)) resultText = resultText[..^3];
+                resultText = resultText.Trim();
+
+                var quiz = JsonSerializer.Deserialize<AiQuizDto>(resultText, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+                if (quiz != null && quiz.Questions.Count >= Math.Min(questionCount, 5))
+                {
+                    return (true, quiz, promptTokens, completionTokens, "");
+                }
+
+                if (attempt == 1)
+                {
+                    await Task.Delay(1500, ct);
+                    continue;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (attempt == 1)
+                {
+                    await Task.Delay(1500, ct);
+                    continue;
+                }
+                return (false, null, 0, 0, $"AI Generation Error: {ex.Message}");
+            }
         }
-        catch (OperationCanceledException)
-        {
-            return (false, null, 0, "Generation timed out. Please retry with a smaller question count or shorter notes.");
-        }
-        catch (Exception ex)
-        {
-            return (false, null, 0, $"Request failed: {ex.Message}");
-        }
+
+        return (false, null, 0, 0, "AI returned an incomplete question structure. Please retry.");
     }
 
     public async Task<(bool Success, string Reply, string ErrorMessage)> ChatWithNotesAsync(
@@ -275,11 +360,26 @@ public class AiQuizService : IAiQuizService
         var endpoint = _configuration["AiService:Endpoint"] ?? "https://openrouter.ai/api/v1/chat/completions";
         var modelId = _configuration["AiService:ModelId"] ?? "openrouter/free";
 
-        var truncatedContext = notesContext.Length > 5000 ? notesContext[..5000] : notesContext;
+        string cleanTextContext = notesContext;
+        try
+        {
+            if (notesContext.Trim().StartsWith("{") && notesContext.Contains("\"text\":"))
+            {
+                using var jsonDoc = JsonDocument.Parse(notesContext);
+                if (jsonDoc.RootElement.TryGetProperty("text", out var tProp))
+                {
+                    cleanTextContext = tProp.GetString() ?? notesContext;
+                }
+            }
+        }
+        catch { /* Fallback */ }
+
+        var safeContext = TruncateSafely(cleanTextContext, 25000);
 
         var systemPrompt = @"
         You are Cerebro, an expert AI Study Companion. 
-        Answer the student's questions concisely and clearly based strictly on their provided study material. 
+        Answer the student's questions concisely and clearly based strictly on their provided study material.
+        If the student uploaded multiple files (separated by === ATTACHED FILE === headers), you have access to ALL of them. 
         If asked for summaries, use bullet points and bold key concepts.
         If asked to explain a topic, use helpful analogies. Keep responses direct and low on conversational fluff.";
 
@@ -288,46 +388,96 @@ public class AiQuizService : IAiQuizService
             model = modelId,
             messages = new[]
             {
-                new { role = "system", content = $"{systemPrompt}\n\n=== Course Material Context ===\n{truncatedContext}" },
+                new { role = "system", content = $"{systemPrompt}\n\n=== Course Material Context ===\n{safeContext}" },
                 new { role = "user", content = userMessage }
             },
             temperature = 0.4
         };
 
-        try
+        for (int attempt = 1; attempt <= 2; attempt++)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {apiKey}");
-            request.Headers.Add("HTTP-Referer", "http://localhost:5000");
-            request.Headers.Add("X-Title", "Cerebro.NET");
-            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {apiKey}");
+                request.Headers.Add("HTTP-Referer", "http://localhost:5000");
+                request.Headers.Add("X-Title", "Cerebro.NET");
+                request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
-            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
 
-            var response = await _httpClient.SendAsync(request, linkedCts.Token);
-            var responseBody = await response.Content.ReadAsStringAsync(linkedCts.Token);
+                var response = await _httpClient.SendAsync(request, linkedCts.Token);
+                var responseBody = await response.Content.ReadAsStringAsync(linkedCts.Token);
 
-            if (!response.IsSuccessStatusCode)
-                return (false, "", $"AI Error ({response.StatusCode}): {responseBody}");
+                if (!response.IsSuccessStatusCode)
+                {
+                    int statusCode = (int)response.StatusCode;
 
-            using var doc = JsonDocument.Parse(responseBody);
-            var reply = doc.RootElement
-                .GetProperty("choices")[0]
-                .GetProperty("message")
-                .GetProperty("content")
-                .GetString() ?? "";
+                    if (statusCode == 401 || statusCode == 403 || statusCode == 404)
+                    {
+                        return (false, "", $"AI Error ({statusCode}): {responseBody}");
+                    }
 
-            return (true, reply.Trim(), "");
+                    if (attempt == 1)
+                    {
+                        await Task.Delay(1500, ct);
+                        continue;
+                    }
+                    return (false, "", $"AI Error ({response.StatusCode}): {responseBody}");
+                }
+
+                using var doc = JsonDocument.Parse(responseBody);
+                var reply = doc.RootElement
+                    .GetProperty("choices")[0]
+                    .GetProperty("message")
+                    .GetProperty("content")
+                    .GetString() ?? "";
+
+                return (true, reply.Trim(), "");
+            }
+            catch (OperationCanceledException)
+            {
+                if (attempt == 1)
+                {
+                    await Task.Delay(1500, ct);
+                    continue;
+                }
+                return (false, "", "The request took longer than 60 seconds. Please try asking a more specific question.");
+            }
+            catch (Exception ex)
+            {
+                if (attempt == 1)
+                {
+                    await Task.Delay(1500, ct);
+                    continue;
+                }
+                return (false, "", $"Chat request failed: {ex.Message}");
+            }
         }
-        catch (Exception ex)
+
+        return (false, "", "Chat service temporarily unavailable.");
+    }
+
+    private static string TruncateSafely(string text, int maxChars = 25000)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length <= maxChars)
+            return text;
+
+        const string marker = "\n\n[...Notice: Additional material truncated to fit model context window...]";
+        int budget = Math.Max(1000, maxChars - marker.Length);
+        var slice = text[..budget];
+
+        int lastSentenceEnd = slice.LastIndexOfAny(new[] { '.', '!', '?', '\n' });
+        if (lastSentenceEnd < budget / 3)
         {
-            return (false, "", $"Chat request failed: {ex.Message}");
+            lastSentenceEnd = budget;
         }
+
+        return slice[..lastSentenceEnd] + marker;
     }
 }
 
-// 3. Instant Domain Grading Service
 public interface IGradingService
 {
     (byte Correct, decimal Percentage) Grade(ICollection<Question> questions, IDictionary<int, string> answers);

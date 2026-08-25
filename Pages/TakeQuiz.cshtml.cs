@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -13,13 +12,16 @@ public class TakeQuizModel : PageModel
 {
     private readonly ApplicationDbContext _db;
     private readonly IGradingService _grader;
-    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly ICurrentUserService _currentUserService;
 
-    public TakeQuizModel(ApplicationDbContext db, IGradingService grader, UserManager<ApplicationUser> userManager)
+    public TakeQuizModel(
+        ApplicationDbContext db,
+        IGradingService grader,
+        ICurrentUserService currentUserService)
     {
         _db = db;
         _grader = grader;
-        _userManager = userManager;
+        _currentUserService = currentUserService;
     }
 
     public Quiz? Quiz { get; set; }
@@ -31,12 +33,15 @@ public class TakeQuizModel : PageModel
     [BindProperty] public Dictionary<int, string> Answers { get; set; } = new();
     public Dictionary<int, string> SubmittedAnswers { get; set; } = new();
 
+    // P0 IDOR Check: Ensure quiz belongs to the user
     public async Task<IActionResult> OnGetAsync(int id)
     {
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
+
         Quiz = await _db.Quizzes
             .Include(q => q.Document)
             .Include(q => q.Questions.OrderBy(x => x.OrderIndex))
-            .FirstOrDefaultAsync(q => q.Id == id);
+            .FirstOrDefaultAsync(q => q.Id == id && q.CreatedByUserId == currentUserId);
 
         if (Quiz == null) return NotFound();
         Questions = Quiz.Questions.ToList();
@@ -45,10 +50,12 @@ public class TakeQuizModel : PageModel
 
     public async Task<IActionResult> OnPostAsync(int id)
     {
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
+
         Quiz = await _db.Quizzes
             .Include(q => q.Document)
             .Include(q => q.Questions.OrderBy(x => x.OrderIndex))
-            .FirstOrDefaultAsync(q => q.Id == id);
+            .FirstOrDefaultAsync(q => q.Id == id && q.CreatedByUserId == currentUserId);
 
         if (Quiz == null) return NotFound();
         Questions = Quiz.Questions.ToList();
@@ -58,38 +65,10 @@ public class TakeQuizModel : PageModel
         CorrectCount = correct;
         ScorePercentage = pct;
 
-        string studentId;
-        if (User.Identity?.IsAuthenticated == true)
-        {
-            studentId = _userManager.GetUserId(User) ?? "";
-        }
-        else
-        {
-            studentId = HttpContext.Session.GetString("GuestSessionId") ?? "";
-            if (string.IsNullOrEmpty(studentId))
-            {
-                studentId = $"guest_{Guid.NewGuid():N}";
-                HttpContext.Session.SetString("GuestSessionId", studentId);
-            }
-        }
-
-        if (!await _db.Users.AnyAsync(u => u.Id == studentId))
-        {
-            _db.Users.Add(new ApplicationUser
-            {
-                Id = studentId,
-                UserName = $"{studentId}@guest.local",
-                Email = $"{studentId}@guest.local",
-                EmailConfirmed = true,
-                SecurityStamp = Guid.NewGuid().ToString()
-            });
-            await _db.SaveChangesAsync();
-        }
-
         _db.QuizAttempts.Add(new QuizAttempt
         {
             QuizId = Quiz.Id,
-            StudentId = studentId,
+            StudentId = currentUserId,
             TotalQuestions = (byte)Questions.Count,
             CorrectAnswers = correct,
             ScorePercentage = pct,

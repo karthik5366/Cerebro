@@ -13,7 +13,7 @@ public class DocumentParserTests
     public async Task ParseFiles_NullOrEmptyList_ReturnsError()
     {
         // Act
-        var (isValid, content, contentType, combinedName, sizeKb, error) = await _parser.ParseFilesAsync(null);
+        var (isValid, bundle, error) = await _parser.ParseFilesAsync(null);
 
         // Assert
         Assert.False(isValid);
@@ -31,7 +31,7 @@ public class DocumentParserTests
         var filesList = new List<IFormFile> { fileMock.Object };
 
         // Act
-        var (isValid, content, contentType, combinedName, sizeKb, error) = await _parser.ParseFilesAsync(filesList);
+        var (isValid, bundle, error) = await _parser.ParseFilesAsync(filesList);
 
         // Assert
         Assert.False(isValid);
@@ -42,7 +42,7 @@ public class DocumentParserTests
     public void ParsePastedText_TooShort_ReturnsError()
     {
         // Act
-        var (isValid, content, error) = _parser.ParsePastedText("short text");
+        var (isValid, bundle, error) = _parser.ParsePastedText("short text");
 
         // Assert
         Assert.False(isValid);

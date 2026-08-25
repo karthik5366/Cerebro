@@ -42,7 +42,8 @@ builder.Services.AddSession(options =>
     options.Cookie.IsEssential = true;
 });
 
-// 5. Domain & AI Services
+// 5. Domain, AI & User Services
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddHttpClient<IAiQuizService, AiQuizService>();
 builder.Services.AddScoped<IDocumentParserService, DocumentParserService>();
 builder.Services.AddScoped<IGradingService, GradingService>();
@@ -51,7 +52,7 @@ builder.Services.AddRazorPages();
 
 var app = builder.Build();
 
-// 6. Seed the Single Administrator Account
+// 6. Seed SuperAdmin Account
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -96,7 +97,7 @@ app.UseRouting();
 
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseSession(); // Enable session middleware
+app.UseSession();
 
 app.MapRazorPages();
 
