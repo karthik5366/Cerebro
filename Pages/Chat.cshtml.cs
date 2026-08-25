@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Cerebro.Data;
 using Cerebro.Models;
 using Cerebro.Services;
 
@@ -10,16 +9,16 @@ namespace Cerebro.Pages;
 [ValidateAntiForgeryToken]
 public class ChatModel : PageModel
 {
-    private readonly ApplicationDbContext _db;
+    private readonly IDocumentAccessService _documentAccess;
     private readonly IAiQuizService _aiService;
     private readonly ICurrentUserService _currentUserService;
 
     public ChatModel(
-        ApplicationDbContext db,
+        IDocumentAccessService documentAccess,
         IAiQuizService aiService,
         ICurrentUserService currentUserService)
     {
-        _db = db;
+        _documentAccess = documentAccess;
         _aiService = aiService;
         _currentUserService = currentUserService;
     }
@@ -31,30 +30,20 @@ public class ChatModel : PageModel
         public string Message { get; set; } = string.Empty;
     }
 
-    // P0 IDOR Fix: Verifies document belongs to current user
     public async Task<IActionResult> OnGetAsync(int id)
     {
         var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
-        Document = await _db.StudyDocuments.FindAsync(id);
-
-        if (Document == null || Document.UserId != currentUserId)
-        {
-            return NotFound();
-        }
-
+        Document = await _documentAccess.GetOwnedDocumentAsync(id, currentUserId);
+        if (Document == null) return NotFound();
         return Page();
     }
 
-    // P0 IDOR Fix on AJAX Handler
     public async Task<IActionResult> OnPostSendMessageAsync(int id, [FromBody] ChatRequest req)
     {
         var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
-        var doc = await _db.StudyDocuments.FindAsync(id);
-
-        if (doc == null || doc.UserId != currentUserId)
-        {
+        var doc = await _documentAccess.GetOwnedDocumentAsync(id, currentUserId);
+        if (doc == null)
             return new JsonResult(new { success = false, error = "Unauthorized or document not found." });
-        }
 
         if (string.IsNullOrWhiteSpace(req.Message))
         {

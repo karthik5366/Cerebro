@@ -1,4 +1,4 @@
-﻿using System.IO.Compression;
+using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -11,6 +11,7 @@ namespace Cerebro.Services;
 
 public class ParsedDocumentBundle
 {
+    public const string MultimodalPrefix = "[CEREBRO_MULTIMODAL_V1]";
     public string CombinedText { get; set; } = string.Empty;
     public List<string> ImageBase64Uris { get; set; } = new();
     public string PrimaryContentType { get; set; } = "text/plain";
@@ -151,7 +152,7 @@ public class DocumentParserService : IDocumentParserService
 
 public interface IAiQuizService
 {
-    Task<(bool Success, AiQuizDto? Quiz, int PromptTokens, int CompletionTokens, string ErrorMessage)> GenerateQuizAsync(
+    Task<(bool Success, AiQuizDto? Quiz, int PromptTokens, int CompletionTokens, string ModelUsed, string ErrorMessage)> GenerateQuizAsync(
         string textContent,
         List<string> imageUris,
         int questionCount = 5,
@@ -175,7 +176,7 @@ public class AiQuizService : IAiQuizService
         _configuration = configuration;
     }
 
-    public async Task<(bool Success, AiQuizDto? Quiz, int PromptTokens, int CompletionTokens, string ErrorMessage)> GenerateQuizAsync(
+    public async Task<(bool Success, AiQuizDto? Quiz, int PromptTokens, int CompletionTokens, string ModelUsed, string ErrorMessage)> GenerateQuizAsync(
         string textContent,
         List<string> imageUris,
         int questionCount = 5,
@@ -188,41 +189,39 @@ public class AiQuizService : IAiQuizService
         const string fallbackVisionModel = "meta-llama/llama-3.2-11b-vision-instruct:free";
 
         if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Contains("YOUR_OPENROUTER") || apiKey.Contains("PASTE_"))
-        {
-            return (false, null, 0, 0, "OpenRouter API Key is missing. Please set it using: dotnet user-secrets set \"AiService:ApiKey\" \"your_key\"");
-        }
+            return (false, null, 0, 0, "", "OpenRouter API Key is missing. Please set it using: dotnet user-secrets set \"AiService:ApiKey\" \"your_key\"");
 
         questionCount = Math.Clamp(questionCount, 5, 25);
 
         var systemPrompt = $@"
-        You are an expert tutor. Analyze the provided study material and generate exactly {questionCount} multiple choice questions.
-        Difficulty Level: {difficulty}.
-        
-        CRITICAL INSTRUCTION:
-        If multiple files or sources are provided (indicated by === ATTACHED FILE === headers), you MUST distribute questions across ALL provided files proportionally.
-        
-        STRICT RULES:
-        1. Return ONLY a valid JSON object matching the schema below.
-        2. Do NOT output markdown wraps (no ```json or ```).
-        3. Each question must have exactly 4 options: optionA, optionB, optionC, optionD.
-        4. correctOption must be exactly one letter: 'A', 'B', 'C', or 'D'.
-        5. explanation must be a clear pedagogical rationale.
+You are an expert tutor. Analyze the provided study material and generate exactly {questionCount} multiple choice questions.
+Difficulty Level: {difficulty}.
 
-        SCHEMA:
-        {{
-          ""title"": ""Assessment Title"",
-          ""questions"": [
-            {{
-              ""questionText"": ""Question string"",
-              ""optionA"": ""Choice A"",
-              ""optionB"": ""Choice B"",
-              ""optionC"": ""Choice C"",
-              ""optionD"": ""Choice D"",
-              ""correctOption"": ""A"",
-              ""explanation"": ""Reasoning""
-            }}
-          ]
-        }}";
+CRITICAL INSTRUCTION:
+If multiple files or sources are provided (indicated by === ATTACHED FILE === headers), you MUST distribute questions across ALL provided files proportionally.
+
+STRICT RULES:
+1. Return ONLY a valid JSON object matching the schema below.
+2. Do NOT output markdown wraps (no ```json or ```).
+3. Each question must have exactly 4 options: optionA, optionB, optionC, optionD.
+4. correctOption must be exactly one letter: 'A', 'B', 'C', or 'D'.
+5. explanation must be a clear pedagogical rationale.
+
+SCHEMA:
+{{
+  ""title"": ""Assessment Title"",
+  ""questions"": [
+    {{
+      ""questionText"": ""Question string"",
+      ""optionA"": ""Choice A"",
+      ""optionB"": ""Choice B"",
+      ""optionC"": ""Choice C"",
+      ""optionD"": ""Choice D"",
+      ""correctOption"": ""A"",
+      ""explanation"": ""Reasoning""
+    }}
+  ]
+}}";
 
         var currentImages = new List<string>(imageUris);
         string currentText = textContent;
@@ -231,7 +230,6 @@ public class AiQuizService : IAiQuizService
         {
             string activeModel = (currentImages.Count > 0) ? fallbackVisionModel : configuredModel;
 
-            // Strict OpenAI schema formatting for user message content
             object userContent;
             if (currentImages.Count > 0)
             {
@@ -242,15 +240,13 @@ public class AiQuizService : IAiQuizService
                     contentParts.Add(new { type = "text", text = $"Study Material Context:\n{safeText}" });
                 }
                 foreach (var imgUri in currentImages)
-                {
                     contentParts.Add(new { type = "image_url", image_url = new { url = imgUri } });
-                }
-                userContent = contentParts.ToArray(); // Correct: Array format for multimodal
+                userContent = contentParts.ToArray();
             }
             else
             {
                 var safeText = TruncateSafely(currentText, 25000);
-                userContent = $"Study Material Context:\n{safeText}"; // Correct: Plain string format for text-only
+                userContent = $"Study Material Context:\n{safeText}";
             }
 
             var payload = new
@@ -281,11 +277,8 @@ public class AiQuizService : IAiQuizService
                 if (!response.IsSuccessStatusCode)
                 {
                     int statusCode = (int)response.StatusCode;
-
                     if (statusCode == 401 || statusCode == 403 || statusCode == 404)
-                    {
-                        return (false, null, 0, 0, $"AI Provider Error ({statusCode}): {responseBody}");
-                    }
+                        return (false, null, 0, 0, "", $"AI Provider Error ({statusCode}): {responseBody}");
 
                     if (attempt == 1)
                     {
@@ -294,18 +287,15 @@ public class AiQuizService : IAiQuizService
                             currentImages.Clear();
                             currentText += "\n\n[Note: Slide images omitted during fallback. Questions generated from text notes.]";
                         }
-
                         await Task.Delay(1500, ct);
                         continue;
                     }
 
-                    return (false, null, 0, 0, $"AI Provider Error ({response.StatusCode}): {responseBody}");
+                    return (false, null, 0, 0, "", $"AI Provider Error ({response.StatusCode}): {responseBody}");
                 }
 
                 using var doc = JsonDocument.Parse(responseBody);
-
-                int promptTokens = 0;
-                int completionTokens = 0;
+                int promptTokens = 0, completionTokens = 0;
                 if (doc.RootElement.TryGetProperty("usage", out var usageEl))
                 {
                     if (usageEl.TryGetProperty("prompt_tokens", out var pTok)) promptTokens = pTok.GetInt32();
@@ -318,18 +308,12 @@ public class AiQuizService : IAiQuizService
                     .GetProperty("content")
                     .GetString() ?? "";
 
-                resultText = resultText.Trim();
-                if (resultText.StartsWith("```json", StringComparison.OrdinalIgnoreCase)) resultText = resultText[7..];
-                if (resultText.StartsWith("```", StringComparison.OrdinalIgnoreCase)) resultText = resultText[3..];
-                if (resultText.EndsWith("```", StringComparison.OrdinalIgnoreCase)) resultText = resultText[..^3];
-                resultText = resultText.Trim();
+                resultText = StripMarkdownFences(resultText);
 
                 var quiz = JsonSerializer.Deserialize<AiQuizDto>(resultText, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
                 if (quiz != null && quiz.Questions.Count >= Math.Min(questionCount, 5))
-                {
-                    return (true, quiz, promptTokens, completionTokens, "");
-                }
+                    return (true, quiz, promptTokens, completionTokens, activeModel, "");
 
                 if (attempt == 1)
                 {
@@ -344,11 +328,11 @@ public class AiQuizService : IAiQuizService
                     await Task.Delay(1500, ct);
                     continue;
                 }
-                return (false, null, 0, 0, $"AI Generation Error: {ex.Message}");
+                return (false, null, 0, 0, "", $"AI Generation Error: {ex.Message}");
             }
         }
 
-        return (false, null, 0, 0, "AI returned an incomplete question structure. Please retry.");
+        return (false, null, 0, 0, "", "AI returned an incomplete question structure. Please retry.");
     }
 
     public async Task<(bool Success, string Reply, string ErrorMessage)> ChatWithNotesAsync(
@@ -363,16 +347,15 @@ public class AiQuizService : IAiQuizService
         string cleanTextContext = notesContext;
         try
         {
-            if (notesContext.Trim().StartsWith("{") && notesContext.Contains("\"text\":"))
+            if (notesContext.StartsWith(ParsedDocumentBundle.MultimodalPrefix, StringComparison.Ordinal))
             {
-                using var jsonDoc = JsonDocument.Parse(notesContext);
+                var json = notesContext[ParsedDocumentBundle.MultimodalPrefix.Length..];
+                using var jsonDoc = JsonDocument.Parse(json);
                 if (jsonDoc.RootElement.TryGetProperty("text", out var tProp))
-                {
                     cleanTextContext = tProp.GetString() ?? notesContext;
-                }
             }
         }
-        catch { /* Fallback */ }
+        catch { /* Fallback to raw content */ }
 
         var safeContext = TruncateSafely(cleanTextContext, 25000);
 
@@ -459,7 +442,7 @@ public class AiQuizService : IAiQuizService
         return (false, "", "Chat service temporarily unavailable.");
     }
 
-    private static string TruncateSafely(string text, int maxChars = 25000)
+    public static string TruncateSafely(string text, int maxChars = 25000)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length <= maxChars)
             return text;
@@ -467,14 +450,21 @@ public class AiQuizService : IAiQuizService
         const string marker = "\n\n[...Notice: Additional material truncated to fit model context window...]";
         int budget = Math.Max(1000, maxChars - marker.Length);
         var slice = text[..budget];
-
         int lastSentenceEnd = slice.LastIndexOfAny(new[] { '.', '!', '?', '\n' });
         if (lastSentenceEnd < budget / 3)
-        {
             lastSentenceEnd = budget;
-        }
 
         return slice[..lastSentenceEnd] + marker;
+    }
+
+    public static string StripMarkdownFences(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        var result = text.Trim();
+        if (result.StartsWith("```json", StringComparison.OrdinalIgnoreCase)) result = result[7..];
+        if (result.StartsWith("```", StringComparison.OrdinalIgnoreCase)) result = result[3..];
+        if (result.EndsWith("```", StringComparison.OrdinalIgnoreCase)) result = result[..^3];
+        return result.Trim();
     }
 }
 

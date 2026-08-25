@@ -11,11 +11,16 @@ public class HistoryModel : PageModel
 {
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IDocumentAccessService _documentAccess;
 
-    public HistoryModel(ApplicationDbContext db, ICurrentUserService currentUserService)
+    public HistoryModel(
+        ApplicationDbContext db,
+        ICurrentUserService currentUserService,
+        IDocumentAccessService documentAccess)
     {
         _db = db;
         _currentUserService = currentUserService;
+        _documentAccess = documentAccess;
     }
 
     public List<QuizAttempt> Attempts { get; set; } = new();
@@ -27,7 +32,7 @@ public class HistoryModel : PageModel
     public async Task OnGetAsync()
     {
         var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
-        IsGuest = !User.Identity?.IsAuthenticated == true;
+        IsGuest = User.Identity?.IsAuthenticated != true;
 
         Attempts = await _db.QuizAttempts
             .Include(a => a.Quiz)
@@ -48,9 +53,9 @@ public class HistoryModel : PageModel
     public async Task<IActionResult> OnPostDeleteAttemptAsync(int id)
     {
         var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
-        var attempt = await _db.QuizAttempts.FindAsync(id);
+        var attempt = await _documentAccess.GetOwnedAttemptAsync(id, currentUserId);
 
-        if (attempt != null && attempt.StudentId == currentUserId)
+        if (attempt != null)
         {
             _db.QuizAttempts.Remove(attempt);
             await _db.SaveChangesAsync();

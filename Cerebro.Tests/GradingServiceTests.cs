@@ -1,4 +1,4 @@
-﻿using Cerebro.Models;
+using Cerebro.Models;
 using Cerebro.Services;
 using Xunit;
 
@@ -65,5 +65,19 @@ public class GradingServiceTests
         // Assert
         Assert.Equal(1, correct);
         Assert.Equal(25.00m, pct);
+    }
+
+    [Fact]
+    public void Grade_LowercaseSubmission_MatchesUppercaseKey()
+    {
+        var questions = new List<Question>
+        {
+            new() { Id = 1, CorrectOption = "A" },
+            new() { Id = 2, CorrectOption = "D" }
+        };
+        var answers = new Dictionary<int, string> { { 1, "a" }, { 2, "d" } };
+        var (correct, pct) = _gradingService.Grade(questions, answers);
+        Assert.Equal(2, correct);
+        Assert.Equal(100.00m, pct);
     }
 }

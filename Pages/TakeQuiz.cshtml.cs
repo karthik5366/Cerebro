@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using Cerebro.Data;
 using Cerebro.Models;
@@ -13,15 +12,18 @@ public class TakeQuizModel : PageModel
     private readonly ApplicationDbContext _db;
     private readonly IGradingService _grader;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IDocumentAccessService _documentAccess;
 
     public TakeQuizModel(
         ApplicationDbContext db,
         IGradingService grader,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        IDocumentAccessService documentAccess)
     {
         _db = db;
         _grader = grader;
         _currentUserService = currentUserService;
+        _documentAccess = documentAccess;
     }
 
     public Quiz? Quiz { get; set; }
@@ -33,15 +35,10 @@ public class TakeQuizModel : PageModel
     [BindProperty] public Dictionary<int, string> Answers { get; set; } = new();
     public Dictionary<int, string> SubmittedAnswers { get; set; } = new();
 
-    // P0 IDOR Check: Ensure quiz belongs to the user
     public async Task<IActionResult> OnGetAsync(int id)
     {
         var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
-
-        Quiz = await _db.Quizzes
-            .Include(q => q.Document)
-            .Include(q => q.Questions.OrderBy(x => x.OrderIndex))
-            .FirstOrDefaultAsync(q => q.Id == id && q.CreatedByUserId == currentUserId);
+        Quiz = await _documentAccess.GetOwnedQuizAsync(id, currentUserId);
 
         if (Quiz == null) return NotFound();
         Questions = Quiz.Questions.ToList();
@@ -51,11 +48,7 @@ public class TakeQuizModel : PageModel
     public async Task<IActionResult> OnPostAsync(int id)
     {
         var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
-
-        Quiz = await _db.Quizzes
-            .Include(q => q.Document)
-            .Include(q => q.Questions.OrderBy(x => x.OrderIndex))
-            .FirstOrDefaultAsync(q => q.Id == id && q.CreatedByUserId == currentUserId);
+        Quiz = await _documentAccess.GetOwnedQuizAsync(id, currentUserId);
 
         if (Quiz == null) return NotFound();
         Questions = Quiz.Questions.ToList();

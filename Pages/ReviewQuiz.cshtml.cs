@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
-using Cerebro.Data;
 using Cerebro.Models;
 using Cerebro.Services;
 
@@ -10,12 +8,12 @@ namespace Cerebro.Pages;
 
 public class ReviewQuizModel : PageModel
 {
-    private readonly ApplicationDbContext _db;
+    private readonly IDocumentAccessService _documentAccess;
     private readonly ICurrentUserService _currentUserService;
 
-    public ReviewQuizModel(ApplicationDbContext db, ICurrentUserService currentUserService)
+    public ReviewQuizModel(IDocumentAccessService documentAccess, ICurrentUserService currentUserService)
     {
-        _db = db;
+        _documentAccess = documentAccess;
         _currentUserService = currentUserService;
     }
 
@@ -28,10 +26,7 @@ public class ReviewQuizModel : PageModel
     {
         var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
 
-        Attempt = await _db.QuizAttempts
-            .Include(a => a.Quiz)
-            .ThenInclude(q => q.Questions.OrderBy(x => x.OrderIndex))
-            .FirstOrDefaultAsync(a => a.Id == id && a.StudentId == currentUserId);
+        Attempt = await _documentAccess.GetOwnedAttemptAsync(id, currentUserId);
 
         if (Attempt == null) return NotFound();
 

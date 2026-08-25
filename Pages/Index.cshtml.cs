@@ -14,17 +14,20 @@ public class IndexModel : PageModel
     private readonly IDocumentParserService _parser;
     private readonly IAiQuizService _ai;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IQuizRateLimitService _rateLimiter;
 
     public IndexModel(
         ApplicationDbContext db,
         IDocumentParserService parser,
         IAiQuizService ai,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        IQuizRateLimitService rateLimiter)
     {
         _db = db;
         _parser = parser;
         _ai = ai;
         _currentUserService = currentUserService;
+        _rateLimiter = rateLimiter;
     }
 
     [TempData] public string? Message { get; set; }
@@ -82,26 +85,29 @@ public class IndexModel : PageModel
     // Unified DRY Generator Pipeline
     private async Task<IActionResult> ProcessAndGenerateQuizAsync(ParsedDocumentBundle bundle, int questionCount, string difficulty)
     {
-        var doc = await SaveDocumentBundleAsync(bundle);
         var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
 
-        var (success, dto, pTokens, cTokens, aiErr) = await _ai.GenerateQuizAsync(
+        // #18: one AI generation per user per 30 seconds
+        if (!_rateLimiter.TryAcquire(currentUserId, out var rateMessage))
+            return ReturnError(rateMessage);
+
+        var doc = await SaveDocumentBundleAsync(bundle);
+
+        var (success, dto, pTokens, cTokens, modelUsed, aiErr) = await _ai.GenerateQuizAsync(
             bundle.CombinedText,
             bundle.ImageBase64Uris,
             questionCount,
             difficulty);
 
         if (!success || dto == null)
-        {
             return ReturnError(aiErr);
-        }
 
-        var quiz = CreateSafeQuizEntity(doc, dto, currentUserId, pTokens, cTokens);
+        var quiz = CreateSafeQuizEntity(doc, dto, currentUserId, pTokens, cTokens, modelUsed);
         _db.Quizzes.Add(quiz);
         _db.TokenLogs.Add(new TokenLog
         {
             UserId = currentUserId,
-            ModelName = "openrouter/free",
+            ModelName = modelUsed, // real model, not hardcoded
             PromptTokens = pTokens,
             CompletionTokens = cTokens,
             TimestampUtc = DateTime.UtcNow
@@ -117,7 +123,7 @@ public class IndexModel : PageModel
 
         // Serialize image URIs and text together if multimodal
         var storedContent = bundle.ImageBase64Uris.Count > 0
-            ? JsonSerializer.Serialize(new { text = bundle.CombinedText, images = bundle.ImageBase64Uris })
+            ? ParsedDocumentBundle.MultimodalPrefix + JsonSerializer.Serialize(new { text = bundle.CombinedText, images = bundle.ImageBase64Uris })
             : bundle.CombinedText;
 
         var doc = new StudyDocument
@@ -136,14 +142,14 @@ public class IndexModel : PageModel
     }
 
     // DB Truncation Guard to prevent SQL Length Exceptions
-    private Quiz CreateSafeQuizEntity(StudyDocument doc, AiQuizDto dto, string userId, int pTokens, int cTokens)
+    private Quiz CreateSafeQuizEntity(StudyDocument doc, AiQuizDto dto, string userId, int pTokens, int cTokens, string modelUsed)
     {
         var quiz = new Quiz
         {
             DocumentId = doc.Id,
             CreatedByUserId = userId,
             Title = Truncate(string.IsNullOrWhiteSpace(dto.Title) ? $"Quiz: {doc.FileName}" : dto.Title, 200),
-            ModelUsed = "openrouter/free",
+            ModelUsed = string.IsNullOrWhiteSpace(modelUsed) ? "openrouter/free" : modelUsed,
             PromptTokensUsed = pTokens,
             CompletionTokensUsed = cTokens,
             CreatedAtUtc = DateTime.UtcNow
