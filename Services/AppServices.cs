@@ -143,6 +143,9 @@ public class DocumentParserService : IDocumentParserService
         if (string.IsNullOrWhiteSpace(rawText) || rawText.Trim().Length < 20)
             return (false, bundle, "Please paste at least 20 characters of study notes.");
 
+        if (Encoding.UTF8.GetByteCount(rawText) > 10 * 1024 * 1024)
+            return (false, bundle, "Pasted notes exceed the 10 MB limit. Please shorten your notes or upload files instead.");
+
         bundle.CombinedText = rawText.Trim();
         bundle.PrimaryContentType = "text/plain";
         bundle.TotalSizeKB = (int)(bundle.CombinedText.Length / 1024) + 1;
@@ -186,7 +189,9 @@ public class AiQuizService : IAiQuizService
         var apiKey = _configuration["AiService:ApiKey"]?.Trim();
         var endpoint = _configuration["AiService:Endpoint"] ?? "https://openrouter.ai/api/v1/chat/completions";
         string configuredModel = _configuration["AiService:ModelId"] ?? "openrouter/free";
-        const string fallbackVisionModel = "meta-llama/llama-3.2-11b-vision-instruct:free";
+        string? fallbackVisionModel = _configuration["AiService:VisionModelId"];
+        if (string.IsNullOrWhiteSpace(fallbackVisionModel))
+            fallbackVisionModel = "meta-llama/llama-3.2-11b-vision-instruct:free";
 
         if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Contains("YOUR_OPENROUTER") || apiKey.Contains("PASTE_"))
             return (false, null, 0, 0, "", "OpenRouter API Key is missing. Please set it using: dotnet user-secrets set \"AiService:ApiKey\" \"your_key\"");
@@ -343,6 +348,9 @@ SCHEMA:
         var apiKey = _configuration["AiService:ApiKey"]?.Trim();
         var endpoint = _configuration["AiService:Endpoint"] ?? "https://openrouter.ai/api/v1/chat/completions";
         var modelId = _configuration["AiService:ModelId"] ?? "openrouter/free";
+
+        if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Contains("YOUR_OPENROUTER") || apiKey.Contains("PASTE_"))
+            return (false, "", "OpenRouter API Key is missing. Please set it using: dotnet user-secrets set \"AiService:ApiKey\" \"your_key\"");
 
         string cleanTextContext = notesContext;
         try

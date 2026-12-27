@@ -117,6 +117,22 @@ public class AiQuizServiceTests
     }
 
     [Fact]
+    public async Task GenerateQuiz_WithImagesHttp400_FallsBackToTextOnlyAndSucceeds()
+    {
+        var badRequest = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        { Content = new StringContent("vision model rejected image payload") };
+        var handler = new ScriptedHandler(badRequest, OkResponse(BuildQuizJson(5)));
+        var result = await CreateService(handler).GenerateQuizAsync(
+            "text", new List<string> { "data:image/png;base64,AAAA" }, 5);
+
+        Assert.True(result.Success);
+        Assert.Equal(2, handler.CallsMade);
+        // After fallback the images are cleared, so the text model is used.
+        Assert.Equal("openrouter/free", result.ModelUsed);
+        Assert.Equal(5, result.Quiz!.Questions.Count);
+    }
+
+    [Fact]
     public async Task GenerateQuiz_WithImages_UsesVisionFallbackModel()
     {
         var handler = new ScriptedHandler(OkResponse(BuildQuizJson(5)));

@@ -36,7 +36,7 @@ public class Quiz
     [Required] public string CreatedByUserId { get; set; } = string.Empty;
     public virtual ApplicationUser CreatedByUser { get; set; } = null!;
     [MaxLength(200)] public string Title { get; set; } = string.Empty;
-    [MaxLength(100)] public string ModelUsed { get; set; } = "gemini-1.5-flash";
+    [MaxLength(100)] public string ModelUsed { get; set; } = "openrouter/free";
     public int PromptTokensUsed { get; set; }
     public int CompletionTokensUsed { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

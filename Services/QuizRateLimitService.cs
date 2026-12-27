@@ -10,9 +10,13 @@ public interface IQuizRateLimitService
 public class QuizRateLimitService : IQuizRateLimitService
 {
     private readonly IMemoryCache _cache;
-    private static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(30);
+    private readonly TimeSpan _cooldown;
 
-    public QuizRateLimitService(IMemoryCache cache) => _cache = cache;
+    public QuizRateLimitService(IMemoryCache cache, TimeSpan? cooldown = null)
+    {
+        _cache = cache;
+        _cooldown = cooldown ?? TimeSpan.FromSeconds(30);
+    }
 
     public bool TryAcquire(string userId, out string message)
     {
@@ -21,7 +25,7 @@ public class QuizRateLimitService : IQuizRateLimitService
 
         if (_cache.TryGetValue(key, out DateTime lastRun))
         {
-            var remaining = Cooldown - (DateTime.UtcNow - lastRun);
+            var remaining = _cooldown - (DateTime.UtcNow - lastRun);
             if (remaining > TimeSpan.Zero)
             {
                 message = $"⏳ Please wait {remaining.Seconds + 1}s before generating another quiz.";
@@ -29,7 +33,7 @@ public class QuizRateLimitService : IQuizRateLimitService
             }
         }
 
-        _cache.Set(key, DateTime.UtcNow, Cooldown);
+        _cache.Set(key, DateTime.UtcNow, _cooldown);
         return true;
     }
 }

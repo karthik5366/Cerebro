@@ -70,6 +70,37 @@ public class OwnershipAccessTests : IDisposable
         Assert.Null(forStranger);
     }
 
+    [Fact]
+    public async Task OtherUsersAttempt_IsNotVisible()
+    {
+        _db.Users.AddRange(
+            new ApplicationUser { Id = "user_alice", UserName = "alice@test.com" },
+            new ApplicationUser { Id = "user_bob", UserName = "bob@test.com" });
+        var doc = new StudyDocument
+        {
+            UserId = "user_alice", FileName = "n.txt", ContentType = "text/plain",
+            FileSizeKB = 1, ExtractedText = "t"
+        };
+        _db.StudyDocuments.Add(doc);
+        var quiz = new Quiz
+        {
+            Document = doc, CreatedByUserId = "user_alice", Title = "Q", ModelUsed = "m"
+        };
+        _db.Quizzes.Add(quiz);
+        var attempt = new QuizAttempt
+        {
+            Quiz = quiz, StudentId = "user_alice", TotalQuestions = 5, CorrectAnswers = 3
+        };
+        _db.QuizAttempts.Add(attempt);
+        await _db.SaveChangesAsync();
+
+        var forOwner = await _access.GetOwnedAttemptAsync(attempt.Id, "user_alice");
+        var forStranger = await _access.GetOwnedAttemptAsync(attempt.Id, "user_bob");
+
+        Assert.NotNull(forOwner);
+        Assert.Null(forStranger);
+    }
+
     public void Dispose()
     {
         _db.Dispose();
