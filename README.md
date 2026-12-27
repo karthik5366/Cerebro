@@ -12,6 +12,23 @@
 
 ---
 
+## 📸 Screenshots & Architecture
+
+![Cerebro.NET Dashboard](docs/images/cerebro-dashboard.png)
+
+<details>
+<summary><strong>Architecture & Routing Diagrams</strong></summary>
+
+![System Context](docs/images/system-context.png)
+
+![Multi-Tier Architecture](docs/images/architecture-overview.png)
+
+![Dual-Model Vision Routing](docs/images/vision-routing.png)
+
+</details>
+
+---
+
 ## ✨ Key Features
 
 - 📂 **Multi-Modal Document Ingestion:** Upload up to 5 files simultaneously (`.pdf`, `.docx`, `.txt`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`) with a 10 MB aggregate size limit across all files, or paste raw lecture notes (10 MB UTF-8 cap on pasted notes).
