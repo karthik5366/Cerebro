@@ -86,12 +86,12 @@ public class HistoryModel : PageModel
         var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext, createGuestIfMissing: false);
         var attempt = await _documentAccess.GetOwnedAttemptAsync(id, currentUserId);
 
-        if (attempt != null)
-        {
-            _db.QuizAttempts.Remove(attempt);
-            await _db.SaveChangesAsync();
-            Message = "Attempt record successfully deleted.";
-        }
+        if (attempt == null)
+            return NotFound();
+
+        _db.QuizAttempts.Remove(attempt);
+        await _db.SaveChangesAsync();
+        Message = "Attempt record successfully deleted.";
 
         return RedirectToPage();
     }

@@ -13,6 +13,7 @@ public class AccessDeniedModel : PageModel
 
     public void OnGet()
     {
+        Response.StatusCode = StatusCodes.Status403Forbidden;
         _logger.LogWarning(
             "Access denied for user {User} on path {Path}",
             User.Identity?.Name ?? "anonymous",
