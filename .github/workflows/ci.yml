@@ -6,9 +6,20 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
     steps:
       - uses: actions/checkout@v4
 
@@ -16,12 +27,33 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
 
       - name: Restore
         run: dotnet restore Cerebro.slnx
 
-      - name: Build
+      - name: Verify Formatting
+        run: dotnet format Cerebro.slnx --verify-no-changes --no-restore
+
+      - name: Check Vulnerable Packages
+        run: |
+          OUTPUT=$(dotnet list Cerebro.slnx package --vulnerable --include-transitive)
+          echo "$OUTPUT"
+          if echo "$OUTPUT" | grep -q "has the following vulnerable packages"; then
+            echo "Vulnerable packages detected!"
+            exit 1
+          fi
+
+      - name: Build (Release, Warnings as Errors)
         run: dotnet build Cerebro.slnx --no-restore --configuration Release
 
-      - name: Test
-        run: dotnet test Cerebro.Tests/Cerebro.Tests.csproj --no-build --configuration Release
+      - name: Test with Coverage
+        run: dotnet test Cerebro.Tests/Cerebro.Tests.csproj --no-build --configuration Release --collect:"XPlat Code Coverage" --results-directory ./TestResults
+
+      - name: Upload Coverage Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-coverage
+          path: ./TestResults/**/coverage.cobertura.xml
