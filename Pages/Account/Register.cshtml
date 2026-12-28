@@ -25,7 +25,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold">Password</label>
-                        <input asp-for="Input.Password" class="form-control" type="password" placeholder="At least 6 characters" required />
+                        <input asp-for="Input.Password" class="form-control" type="password" placeholder="At least 8 characters (upper, lower, digit)" required minlength="8" />
                     </div>
                     <div class="mb-4">
                         <label class="form-label small fw-bold">Confirm Password</label>
