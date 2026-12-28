@@ -4,62 +4,7 @@
     ViewData["Title"] = "Study Chatbot";
 }
 
-<!-- marked.js (Markdown) + DOMPurify (XSS Sanitizer) with pinned versions & verified SRI -->
-<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"
-        integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+"
-        crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"
-        integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a"
-        crossorigin="anonymous"></script>
-
-<style>
-    .chat-bubble-ai {
-        background-color: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        color: #0f172a;
-    }
-
-        .chat-bubble-ai p:last-child {
-            margin-bottom: 0;
-        }
-
-    .chat-bubble-user {
-        background-color: #4f46e5;
-        border-radius: 16px;
-        color: #ffffff;
-    }
-
-    .typing-dots span {
-        animation: blink 1.4s infinite both;
-        font-size: 1.5rem;
-        line-height: 0;
-    }
-
-        .typing-dots span:nth-child(2) {
-            animation-delay: .2s;
-        }
-
-        .typing-dots span:nth-child(3) {
-            animation-delay: .4s;
-        }
-
-    @@keyframes blink {
-        0% {
-            opacity: .2;
-        }
-
-        20% {
-            opacity: 1;
-        }
-
-        100% {
-            opacity: .2;
-        }
-    }
-</style>
-
-<div class="container py-4" style="max-width: 950px;">
+<div id="chatRoot" class="container py-4 cerebro-container-chat" data-doc-id="@Model.Document?.Id">
     <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
         <div>
             <h3 class="fw-bold text-dark mb-0">💬 Chat with Course Material</h3>
@@ -73,23 +18,23 @@
 
     <!-- Quick Prompts -->
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <button type="button" class="btn btn-sm btn-light border rounded-pill text-secondary fw-semibold shadow-sm" onclick="sendQuickPrompt('Summarize this material with bullet points and bold key terms.')">
+        <button type="button" class="btn btn-sm btn-light border rounded-pill text-secondary fw-semibold shadow-sm" data-quick-prompt="Summarize this material with bullet points and bold key terms.">
             📑 Summarize Material
         </button>
-        <button type="button" class="btn btn-sm btn-light border rounded-pill text-secondary fw-semibold shadow-sm" onclick="sendQuickPrompt('What are the 3 most important exam concepts discussed in this material?')">
+        <button type="button" class="btn btn-sm btn-light border rounded-pill text-secondary fw-semibold shadow-sm" data-quick-prompt="What are the 3 most important exam concepts discussed in this material?">
             🎯 Top 3 Exam Concepts
         </button>
-        <button type="button" class="btn btn-sm btn-light border rounded-pill text-secondary fw-semibold shadow-sm" onclick="sendQuickPrompt('Explain the core concept using a simple, relatable real-world analogy.')">
+        <button type="button" class="btn btn-sm btn-light border rounded-pill text-secondary fw-semibold shadow-sm" data-quick-prompt="Explain the core concept using a simple, relatable real-world analogy.">
             💡 Explain with Analogy
         </button>
     </div>
 
     <!-- Chat Box -->
-    <div class="card shadow-sm border-0 mb-3" style="min-height: 500px; display: flex; flex-direction: column;">
-        <div class="card-body p-4 flex-grow-1 overflow-auto" id="chatBox" style="max-height: 540px;">
+    <div class="card shadow-sm border-0 mb-3 chat-card">
+        <div class="card-body p-4 flex-grow-1 overflow-auto chat-scroll-area" id="chatBox">
             <div class="d-flex gap-3 mb-4">
-                <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; min-width: 40px;">🧠</div>
-                <div class="chat-bubble-ai p-3 shadow-sm" style="max-width: 85%;">
+                <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center chat-avatar">🧠</div>
+                <div class="chat-bubble-ai chat-bubble-max p-3 shadow-sm">
                     <strong>Cerebro Companion:</strong>
                     <div class="mt-1">
                         Hello! I have loaded your material: <strong>@Model.Document?.FileName</strong>.<br />
@@ -101,7 +46,7 @@
             <div id="messagesContainer"></div>
 
             <div id="typingIndicator" class="d-none d-flex gap-3 mb-4">
-                <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; min-width: 40px;">🧠</div>
+                <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center chat-avatar">🧠</div>
                 <div class="chat-bubble-ai p-3 d-flex align-items-center gap-2 shadow-sm text-secondary">
                     <span class="spinner-border spinner-border-sm text-primary" role="status"></span>
                     <span class="small fw-semibold">Cerebro is thinking</span>
@@ -111,7 +56,7 @@
         </div>
 
         <div class="card-footer bg-white border-top p-3">
-            <form id="chatAjaxForm" onsubmit="handleChatSubmit(event)">
+            <form id="chatAjaxForm">
                 @Html.AntiForgeryToken()
                 <div class="input-group">
                     <input type="text" id="userMsgInput" class="form-control form-control-lg fs-6" placeholder="Ask anything about your notes..." maxlength="4000" required autocomplete="off" />
@@ -124,118 +69,13 @@
     </div>
 </div>
 
-<script>
-    const chatBox = document.getElementById('chatBox');
-    const messagesContainer = document.getElementById('messagesContainer');
-    const typingIndicator = document.getElementById('typingIndicator');
-    const userMsgInput = document.getElementById('userMsgInput');
-    const sendBtn = document.getElementById('sendBtn');
-    const docId = @Model.Document?.Id;
-
-    function scrollToBottom() { chatBox.scrollTop = chatBox.scrollHeight; }
-
-    function appendUserMessage(text) {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'd-flex gap-3 mb-4 justify-content-end';
-
-        const bubble = document.createElement('div');
-        bubble.className = 'chat-bubble-user p-3 shadow-sm';
-        bubble.style.maxWidth = '85%';
-
-        const label = document.createElement('strong');
-        label.textContent = 'You:';
-
-        const body = document.createElement('div');
-        body.className = 'mt-1';
-        body.textContent = text;
-
-        bubble.appendChild(label);
-        bubble.appendChild(body);
-        wrapper.appendChild(bubble);
-        messagesContainer.appendChild(wrapper);
-        scrollToBottom();
-    }
-
-    function appendAiMessage(rawMarkdown) {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'd-flex gap-3 mb-4';
-
-        const avatar = document.createElement('div');
-        avatar.className = 'bg-primary text-white rounded-circle d-flex align-items-center justify-content-center';
-        avatar.style.cssText = 'width: 40px; height: 40px; min-width: 40px;';
-        avatar.textContent = '🧠';
-
-        const bubble = document.createElement('div');
-        bubble.className = 'chat-bubble-ai p-3 shadow-sm';
-        bubble.style.maxWidth = '85%';
-
-        const label = document.createElement('strong');
-        label.className = 'text-primary';
-        label.textContent = 'Cerebro:';
-
-        const body = document.createElement('div');
-        body.className = 'mt-2 markdown-body';
-
-        if (typeof marked !== 'undefined' && typeof DOMPurify !== 'undefined') {
-            // DOMPurify Sanitization against XSS Injection
-            body.innerHTML = DOMPurify.sanitize(marked.parse(rawMarkdown));
-        } else {
-            body.style.whiteSpace = 'pre-wrap';
-            body.textContent = rawMarkdown;
-        }
-
-        bubble.appendChild(label);
-        bubble.appendChild(body);
-        wrapper.appendChild(avatar);
-        wrapper.appendChild(bubble);
-        messagesContainer.appendChild(wrapper);
-        scrollToBottom();
-    }
-
-    async function handleChatSubmit(e) {
-        if (e) e.preventDefault();
-        const msg = userMsgInput.value.trim();
-        if (!msg) return;
-
-        appendUserMessage(msg);
-        userMsgInput.value = '';
-        userMsgInput.disabled = true;
-        sendBtn.disabled = true;
-        typingIndicator.classList.remove('d-none');
-        scrollToBottom();
-
-        try {
-            const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
-            const response = await fetch(`?handler=SendMessage&id=${docId}`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'RequestVerificationToken': token
-                },
-                body: JSON.stringify({ message: msg })
-            });
-
-            const data = await response.json();
-            typingIndicator.classList.add('d-none');
-
-            if (response.ok && data.success) {
-                appendAiMessage(data.reply);
-            } else {
-                appendAiMessage(`⚠️ **Error:** ${data.error || 'Failed to get response'}`);
-            }
-        } catch (err) {
-            typingIndicator.classList.add('d-none');
-            appendAiMessage(`⚠️ **Network Error:** Could not reach AI service.`);
-        } finally {
-            userMsgInput.disabled = false;
-            sendBtn.disabled = false;
-            userMsgInput.focus();
-            scrollToBottom();
-        }
-    }
-
-    function sendQuickPrompt(promptText) {
-        userMsgInput.value = promptText;
-        handleChatSubmit();
-    }
-</script>
+@section Scripts {
+    <!-- marked.js (Markdown) + DOMPurify (XSS Sanitizer) with pinned versions & verified SRI -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"
+            integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+"
+            crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"
+            integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a"
+            crossorigin="anonymous"></script>
+    <script src="~/js/chat.js" asp-append-version="true"></script>
+}

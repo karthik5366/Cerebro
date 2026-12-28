@@ -4,8 +4,10 @@ public sealed class SecurityHeadersMiddleware
 {
     private const string ContentSecurityPolicy =
         "default-src 'self'; " +
-        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
-        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; " +
+        "script-src 'self' https://cdn.jsdelivr.net; " +
+        "script-src-attr 'none'; " +
+        "style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com; " +
+        "style-src-attr 'none'; " +
         "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
         "img-src 'self' data:; " +
         "connect-src 'self'; " +

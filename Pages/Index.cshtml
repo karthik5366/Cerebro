@@ -4,14 +4,14 @@
     ViewData["Title"] = "Study Studio";
 }
 
-<div class="container py-4" style="max-width: 1000px;">
+<div class="container py-4 cerebro-container-studio">
     <!-- Hero Header -->
     <div class="text-center py-3 mb-4">
         <div class="d-inline-flex align-items-center justify-content-center p-3 bg-primary-subtle text-primary rounded-circle mb-3 shadow-sm">
             <span class="fs-1">🧠</span>
         </div>
         <h1 class="fw-bold text-dark mb-1">AI Study Companion Studio</h1>
-        <p class="text-muted fs-5 mx-auto" style="max-width: 650px;">
+        <p class="text-muted fs-5 mx-auto studio-subtitle">
             Upload up to 5 files (PDF, Word, TXT, Images) or paste notes. Chat with your materials or generate customized practice tests.
         </p>
     </div>
@@ -55,8 +55,8 @@
                                 Select up to 5 course files (PDF syllabus, Word docs, TXT, or slide photos &le; 10MB total):
                             </label>
                             <div class="p-4 border border-2 border-dashed rounded-3 text-center bg-light">
-                                <input type="file" name="DocumentFiles" id="docFilesInput" class="form-control form-control-lg fs-6" 
-                                       multiple accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp,.gif" required onchange="updateFilesList(this)" />
+                                <input type="file" name="DocumentFiles" id="docFilesInput" class="form-control form-control-lg fs-6"
+                                       multiple accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp,.gif" required />
                                 <div id="filesHint" class="text-muted small mt-2">Hold Ctrl / Cmd to select multiple files</div>
                             </div>
                         </div>
@@ -87,10 +87,10 @@
 
                         <!-- Action Triggers with Validity Check -->
                         <div class="d-grid gap-2 d-md-flex justify-content-md-between">
-                            <button type="submit" asp-page-handler="UploadAndGenerateQuiz" class="btn btn-primary btn-lg flex-grow-1 fw-bold py-3 shadow-sm" onclick="return validateAndShowLoader('uploadForm', 'Generating your custom exam...')">
+                            <button type="submit" asp-page-handler="UploadAndGenerateQuiz" class="btn btn-primary btn-lg flex-grow-1 fw-bold py-3 shadow-sm" data-loader-form="uploadForm" data-loader-message="Generating your custom exam...">
                                 ⚡ Generate Practice Quiz
                             </button>
-                            <button type="submit" asp-page-handler="UploadAndChat" class="btn btn-dark btn-lg flex-grow-1 fw-bold py-3 shadow-sm" onclick="return validateAndShowLoader('uploadForm', 'Opening Study Chatbot...')">
+                            <button type="submit" asp-page-handler="UploadAndChat" class="btn btn-dark btn-lg flex-grow-1 fw-bold py-3 shadow-sm" data-loader-form="uploadForm" data-loader-message="Opening Study Chatbot...">
                                 💬 Chat with Coursework
                             </button>
                         </div>
@@ -134,10 +134,10 @@
                         </div>
 
                         <div class="d-grid gap-2 d-md-flex justify-content-md-between">
-                            <button type="submit" asp-page-handler="PasteAndGenerateQuiz" class="btn btn-primary btn-lg flex-grow-1 fw-bold py-3 shadow-sm" onclick="return validateAndShowLoader('pasteForm', 'Crafting assessment from pasted notes...')">
+                            <button type="submit" asp-page-handler="PasteAndGenerateQuiz" class="btn btn-primary btn-lg flex-grow-1 fw-bold py-3 shadow-sm" data-loader-form="pasteForm" data-loader-message="Crafting assessment from pasted notes...">
                                 ⚡ Generate Practice Quiz
                             </button>
-                            <button type="submit" asp-page-handler="PasteAndChat" class="btn btn-dark btn-lg flex-grow-1 fw-bold py-3 shadow-sm" onclick="return validateAndShowLoader('pasteForm', 'Opening Study Chatbot...')">
+                            <button type="submit" asp-page-handler="PasteAndChat" class="btn btn-dark btn-lg flex-grow-1 fw-bold py-3 shadow-sm" data-loader-form="pasteForm" data-loader-message="Opening Study Chatbot...">
                                 💬 Chat with Pasted Notes
                             </button>
                         </div>
@@ -164,34 +164,12 @@
 </div>
 
 <!-- Modal Loading Spinner -->
-<div id="loadingOverlay" class="d-none position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-75 d-flex flex-column justify-content-center align-items-center text-white" style="z-index: 9999;">
-    <div class="spinner-border text-primary mb-3" style="width: 3.5rem; height: 3.5rem;" role="status"></div>
+<div id="loadingOverlay" class="d-none position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-75 d-flex flex-column justify-content-center align-items-center text-white loading-overlay">
+    <div class="spinner-border text-primary mb-3 loading-spinner" role="status"></div>
     <h4 id="loadingText" class="fw-bold">Processing with AI...</h4>
     <p class="text-white-50 small">Analyzing your course materials</p>
 </div>
 
-<script>
-    function updateFilesList(input) {
-        const hint = document.getElementById('filesHint');
-        if (input.files && input.files.length > 0) {
-            const names = Array.from(input.files).map(f => f.name).join(", ");
-            const strong = document.createElement('strong');
-            strong.className = 'text-success';
-            strong.textContent = `${input.files.length} file(s) selected: `;
-            hint.textContent = '';
-            hint.appendChild(strong);
-            hint.appendChild(document.createTextNode(names));
-        }
-    }
-
-    // Bug Fix: Only shows loader if browser form validation passes!
-    function validateAndShowLoader(formId, msg) {
-        const form = document.getElementById(formId);
-        if (form.checkValidity()) {
-            document.getElementById('loadingText').innerText = msg;
-            document.getElementById('loadingOverlay').classList.remove('d-none');
-            return true;
-        }
-        return true; // Let browser trigger the native "Please select a file" tooltip without showing the overlay
-    }
-</script>
+@section Scripts {
+    <script src="~/js/studio.js" asp-append-version="true"></script>
+}

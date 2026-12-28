@@ -141,6 +141,148 @@ public class IntegrationTests : IClassFixture<CerebroWebFactory>
         Assert.Equal("strict-origin-when-cross-origin", resp.Headers.GetValues("Referrer-Policy").Single());
         Assert.True(resp.Headers.Contains("Content-Security-Policy"));
         Assert.True(resp.Headers.Contains("Permissions-Policy"));
+
+        var csp = resp.Headers.GetValues("Content-Security-Policy").Single();
+        var directives = csp.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .ToDictionary(
+                d => d.Split(' ', 2)[0].ToLowerInvariant(),
+                d => d.Contains(' ') ? d.Split(' ', 2)[1] : string.Empty,
+                StringComparer.OrdinalIgnoreCase);
+
+        Assert.True(directives.TryGetValue("script-src", out var scriptSrc));
+        Assert.Contains("'self'", scriptSrc);
+        Assert.Contains("https://cdn.jsdelivr.net", scriptSrc);
+        Assert.DoesNotContain("'unsafe-inline'", scriptSrc, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("'unsafe-eval'", scriptSrc, StringComparison.OrdinalIgnoreCase);
+
+        Assert.True(directives.TryGetValue("script-src-attr", out var scriptSrcAttr));
+        Assert.Equal("'none'", scriptSrcAttr);
+
+        Assert.True(directives.TryGetValue("style-src", out var styleSrc));
+        Assert.Contains("'self'", styleSrc);
+        Assert.Contains("https://cdn.jsdelivr.net", styleSrc);
+        Assert.Contains("https://fonts.googleapis.com", styleSrc);
+        Assert.DoesNotContain("'unsafe-inline'", styleSrc, StringComparison.OrdinalIgnoreCase);
+
+        Assert.True(directives.TryGetValue("style-src-attr", out var styleSrcAttr));
+        Assert.Equal("'none'", styleSrcAttr);
+    }
+
+    [Fact]
+    public async Task RenderedPages_HaveNoInlineScriptsStylesOrEventHandlers()
+    {
+        int docId;
+        int quizId;
+        int attemptId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var userManager = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<ApplicationUser>>();
+            var admin = await userManager.FindByEmailAsync("admin@cerebro.local");
+            Assert.NotNull(admin);
+
+            var doc = new StudyDocument
+            {
+                UserId = admin.Id,
+                FileName = "csp-audit.txt",
+                ContentType = "text/plain",
+                FileSizeKB = 1,
+                ExtractedText = "Sample notes for CSP rendering audit."
+            };
+            var quiz = new Quiz
+            {
+                Document = doc,
+                CreatedByUserId = admin.Id,
+                Title = "CSP Audit Quiz",
+                ModelUsed = "mock/model",
+                Questions =
+                {
+                    new Question
+                    {
+                        OrderIndex = 1,
+                        QuestionText = "What does CSP stand for?",
+                        OptionA = "Content Security Policy",
+                        OptionB = "Client Side Proxy",
+                        OptionC = "Cross Site Parser",
+                        OptionD = "Cache Sync Protocol",
+                        CorrectOption = "A",
+                        Explanation = "CSP restricts script and resource origins."
+                    }
+                }
+            };
+            var attempt = new QuizAttempt
+            {
+                Quiz = quiz,
+                StudentId = admin.Id,
+                TotalQuestions = 1,
+                CorrectAnswers = 1,
+                ScorePercentage = 100m,
+                SubmittedAnswersJson = "{}"
+            };
+            db.QuizAttempts.Add(attempt);
+            await db.SaveChangesAsync();
+
+            docId = doc.Id;
+            quizId = quiz.Id;
+            attemptId = attempt.Id;
+        }
+
+        var client = CreateNoRedirectClient();
+        await LoginAsync(client, "admin@cerebro.local", "Admin@1234");
+
+        var routes = new[]
+        {
+            "/",
+            "/Privacy",
+            "/History",
+            "/Admin",
+            "/Account/Login",
+            "/Account/Register",
+            "/Account/AccessDenied",
+            $"/Chat/{docId}",
+            $"/TakeQuiz/{quizId}",
+            $"/ReviewQuiz/{attemptId}"
+        };
+
+        var scriptTagRegex = new Regex(@"<script\b([^>]*)>([\s\S]*?)</script>", RegexOptions.IgnoreCase);
+        var styleTagRegex = new Regex(@"<style\b", RegexOptions.IgnoreCase);
+        var openTagRegex = new Regex(@"<[a-zA-Z][a-zA-Z0-9-]*\b([^>]*)>", RegexOptions.Singleline);
+        var inlineHandlerAttrRegex = new Regex(@"(?:^|\s)on[a-z]+\s*=", RegexOptions.IgnoreCase);
+        var inlineStyleAttrRegex = new Regex(@"(?:^|\s)style\s*=", RegexOptions.IgnoreCase);
+
+        foreach (var route in routes)
+        {
+            var resp = await client.GetAsync(route);
+            var expectedStatus = route == "/Account/AccessDenied"
+                ? HttpStatusCode.Forbidden
+                : HttpStatusCode.OK;
+            Assert.Equal(expectedStatus, resp.StatusCode);
+            var html = await resp.Content.ReadAsStringAsync();
+
+            Assert.False(styleTagRegex.IsMatch(html), $"Route {route} contains an inline <style> tag.");
+
+            foreach (Match scriptMatch in scriptTagRegex.Matches(html))
+            {
+                var attrs = scriptMatch.Groups[1].Value;
+                var body = scriptMatch.Groups[2].Value;
+                var hasSrc = Regex.IsMatch(attrs, @"\bsrc\s*=", RegexOptions.IgnoreCase);
+                var isJson = Regex.IsMatch(attrs, @"\btype\s*=\s*[""']application/(ld\+)?json[""']", RegexOptions.IgnoreCase);
+                Assert.True(
+                    hasSrc || isJson || string.IsNullOrWhiteSpace(body),
+                    $"Route {route} contains an inline <script> body.");
+            }
+
+            foreach (Match tagMatch in openTagRegex.Matches(html))
+            {
+                var attrs = tagMatch.Groups[1].Value;
+                Assert.False(
+                    inlineHandlerAttrRegex.IsMatch(attrs),
+                    $"Route {route} contains an inline event handler attribute in <{tagMatch.Value}>.");
+                Assert.False(
+                    inlineStyleAttrRegex.IsMatch(attrs),
+                    $"Route {route} contains an inline style attribute in <{tagMatch.Value}>.");
+            }
+        }
     }
 
     [Fact]
