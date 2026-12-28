@@ -48,12 +48,22 @@ public sealed class GuestCleanupService : BackgroundService
         if (staleIds.Count == 0)
             return 0;
 
-        // FK-safe bulk deletes without loading multi-MB ExtractedText blobs into memory
-        await db.QuizAttempts.Where(a => staleIds.Contains(a.StudentId)).ExecuteDeleteAsync(ct);
-        await db.Quizzes.Where(q => staleIds.Contains(q.CreatedByUserId)).ExecuteDeleteAsync(ct);
+        // FK-safe bulk deletes inside a transaction without loading multi-MB ExtractedText blobs into memory
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.QuizAttempts
+            .Where(a => staleIds.Contains(a.StudentId)
+                || staleIds.Contains(a.Quiz.CreatedByUserId)
+                || staleIds.Contains(a.Quiz.Document.UserId))
+            .ExecuteDeleteAsync(ct);
+        await db.Quizzes
+            .Where(q => staleIds.Contains(q.CreatedByUserId)
+                || staleIds.Contains(q.Document.UserId))
+            .ExecuteDeleteAsync(ct);
         await db.StudyDocuments.Where(d => staleIds.Contains(d.UserId)).ExecuteDeleteAsync(ct);
         await db.TokenLogs.Where(t => staleIds.Contains(t.UserId)).ExecuteDeleteAsync(ct);
-        return await db.Users.Where(u => staleIds.Contains(u.Id)).ExecuteDeleteAsync(ct);
+        var deleted = await db.Users.Where(u => staleIds.Contains(u.Id)).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
+        return deleted;
     }
 
     private async Task RunCleanupSafelyAsync(CancellationToken ct)

@@ -114,7 +114,7 @@
             <form id="chatAjaxForm" onsubmit="handleChatSubmit(event)">
                 @Html.AntiForgeryToken()
                 <div class="input-group">
-                    <input type="text" id="userMsgInput" class="form-control form-control-lg fs-6" placeholder="Ask anything about your notes..." required autocomplete="off" />
+                    <input type="text" id="userMsgInput" class="form-control form-control-lg fs-6" placeholder="Ask anything about your notes..." maxlength="4000" required autocomplete="off" />
                     <button type="submit" id="sendBtn" class="btn btn-primary px-4 fw-bold">
                         <i class="bi bi-send-fill me-1"></i> Send
                     </button>
@@ -157,17 +157,38 @@
     }
 
     function appendAiMessage(rawMarkdown) {
-        // DOMPurify Sanitization against XSS Injection
-        const cleanHtml = DOMPurify.sanitize(marked.parse(rawMarkdown));
-        const msgHtml = `
-                <div class="d-flex gap-3 mb-4">
-                    <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; min-width: 40px;">🧠</div>
-                    <div class="chat-bubble-ai p-3 shadow-sm" style="max-width: 85%;">
-                        <strong class="text-primary">Cerebro:</strong>
-                        <div class="mt-2 markdown-body">${cleanHtml}</div>
-                    </div>
-                </div>`;
-        messagesContainer.insertAdjacentHTML('beforeend', msgHtml);
+        const wrapper = document.createElement('div');
+        wrapper.className = 'd-flex gap-3 mb-4';
+
+        const avatar = document.createElement('div');
+        avatar.className = 'bg-primary text-white rounded-circle d-flex align-items-center justify-content-center';
+        avatar.style.cssText = 'width: 40px; height: 40px; min-width: 40px;';
+        avatar.textContent = '🧠';
+
+        const bubble = document.createElement('div');
+        bubble.className = 'chat-bubble-ai p-3 shadow-sm';
+        bubble.style.maxWidth = '85%';
+
+        const label = document.createElement('strong');
+        label.className = 'text-primary';
+        label.textContent = 'Cerebro:';
+
+        const body = document.createElement('div');
+        body.className = 'mt-2 markdown-body';
+
+        if (typeof marked !== 'undefined' && typeof DOMPurify !== 'undefined') {
+            // DOMPurify Sanitization against XSS Injection
+            body.innerHTML = DOMPurify.sanitize(marked.parse(rawMarkdown));
+        } else {
+            body.style.whiteSpace = 'pre-wrap';
+            body.textContent = rawMarkdown;
+        }
+
+        bubble.appendChild(label);
+        bubble.appendChild(body);
+        wrapper.appendChild(avatar);
+        wrapper.appendChild(bubble);
+        messagesContainer.appendChild(wrapper);
         scrollToBottom();
     }
 

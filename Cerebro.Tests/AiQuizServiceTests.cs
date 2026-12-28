@@ -224,6 +224,20 @@ public class AiQuizServiceTests
     }
 
     [Fact]
+    public async Task GenerateQuiz_ImageOnlyHttp400_ReturnsFailureWithoutRetry()
+    {
+        var badRequest = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        { Content = new StringContent("vision model rejected image payload") };
+        var handler = new ScriptedHandler(badRequest, OkResponse(BuildQuizJson(5)));
+        var result = await CreateService(handler).GenerateQuizAsync(
+            "   ", new List<string> { "data:image/png;base64,AAAA" }, 5);
+
+        Assert.False(result.Success);
+        Assert.Equal(1, handler.CallsMade);
+        Assert.Contains("400", result.ErrorMessage);
+    }
+
+    [Fact]
     public async Task GenerateQuiz_WithImages_UsesVisionFallbackModel()
     {
         var handler = new ScriptedHandler(OkResponse(BuildQuizJson(5)));

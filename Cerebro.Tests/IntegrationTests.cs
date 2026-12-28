@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -7,15 +9,49 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Cerebro.Tests;
 
+public sealed class SqlCaptureInterceptor : DbCommandInterceptor
+{
+    public ConcurrentQueue<string> Commands { get; } = new();
+
+    public void Clear()
+    {
+        while (Commands.TryDequeue(out _)) { }
+    }
+
+    public override InterceptionResult<DbDataReader> ReaderExecuting(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<DbDataReader> result)
+    {
+        Commands.Enqueue(command.CommandText);
+        return base.ReaderExecuting(command, eventData, result);
+    }
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        Commands.Enqueue(command.CommandText);
+        return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+    }
+}
+
 public sealed class CerebroWebFactory : WebApplicationFactory<Program>, IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"cerebro_test_{Guid.NewGuid():N}.db");
+
+    public SqlCaptureInterceptor SqlCapture { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -25,6 +61,14 @@ public sealed class CerebroWebFactory : WebApplicationFactory<Program>, IDisposa
         builder.UseSetting("AdminSeed:Email", "admin@cerebro.local");
         builder.UseSetting("AdminSeed:Password", "Admin@1234");
         builder.UseSetting("AiService:ApiKey", "YOUR_OPENROUTER_API_KEY_HERE");
+
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
+            services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
+            services.AddDbContext<ApplicationDbContext>(options =>
+                options.UseSqlite($"Data Source={_dbPath}").AddInterceptors(SqlCapture));
+        });
     }
 
     protected override void Dispose(bool disposing)
@@ -268,11 +312,17 @@ public class IntegrationTests : IClassFixture<CerebroWebFactory>
 
         var client = CreateNoRedirectClient();
         await LoginAsync(client, "admin@cerebro.local", "Admin@1234");
+
+        _factory.SqlCapture.Clear();
         var resp = await client.GetAsync("/History");
         var html = await resp.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
         Assert.Contains("Projected Quiz", html);
         Assert.Contains("large-notes.txt", html);
+
+        var executedSql = _factory.SqlCapture.Commands.ToArray();
+        Assert.NotEmpty(executedSql);
+        Assert.DoesNotContain(executedSql, sql => sql.Contains("ExtractedText", StringComparison.OrdinalIgnoreCase));
     }
 }

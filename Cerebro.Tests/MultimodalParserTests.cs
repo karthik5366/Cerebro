@@ -66,4 +66,18 @@ public class MultimodalParserTests
         Assert.Empty(bundle.ImageBase64Uris);
         Assert.Equal("text/plain", bundle.PrimaryContentType);
     }
+
+    [Fact]
+    public async Task ParseFiles_TextReachingCapBeforeImage_StillProcessesTrailingImage()
+    {
+        var hugeTxt = MockFile("huge.txt", Encoding.UTF8.GetBytes(new string('A', 510_000)));
+        var png = MockFile("trailing.png", ValidPngBytes);
+        var (valid, bundle, _) = await _parser.ParseFilesAsync(new List<IFormFile> { hugeTxt, png });
+
+        Assert.True(valid);
+        Assert.True(bundle.CombinedText.Length <= 500_000);
+        Assert.Single(bundle.ImageBase64Uris);
+        Assert.StartsWith("data:image/png;base64,", bundle.ImageBase64Uris[0]);
+        Assert.Equal("multipart/vision", bundle.PrimaryContentType);
+    }
 }

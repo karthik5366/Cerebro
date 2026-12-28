@@ -99,6 +99,9 @@ public sealed class AiQuizService : IAiQuizService
                     {
                         if (currentImages.Count > 0 && statusCode == 400)
                         {
+                            if (string.IsNullOrWhiteSpace(currentText))
+                                return (false, null, 0, 0, string.Empty, MapProviderStatusError(statusCode));
+
                             currentImages.Clear();
                             currentText += "\n\n[Note: Slide images omitted during fallback. Questions generated from text notes.]";
                         }

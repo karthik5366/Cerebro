@@ -66,8 +66,9 @@ public sealed class QuizRateLimitService : IQuizRateLimitService
         var cutoff = now - TimeSpan.FromHours(1);
         foreach (var pair in _lastAcquired)
         {
-            if (pair.Value < cutoff && _lastAcquired.TryRemove(pair.Key, out _))
-                _locks.TryRemove(pair.Key, out _);
+            // Keep _locks entries intact so concurrent callers can never acquire distinct lock objects for the same key.
+            if (pair.Value < cutoff)
+                _lastAcquired.TryRemove(pair);
         }
     }
 }

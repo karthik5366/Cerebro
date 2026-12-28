@@ -126,7 +126,7 @@ public sealed class DocumentParserService : IDocumentParserService
                     bundle.ImageBase64Uris.Add($"data:{mime};base64,{base64}");
                 }
 
-                if (!string.IsNullOrWhiteSpace(fileContent))
+                if (!string.IsNullOrWhiteSpace(fileContent) && textBuilder.Length < MaxExtractedTextChars)
                 {
                     textBuilder.AppendLine();
                     textBuilder.AppendLine($"=== ATTACHED FILE #{i + 1}: {safeFileName} ===");
@@ -134,9 +134,11 @@ public sealed class DocumentParserService : IDocumentParserService
                     if (textBuilder.Length + trimmed.Length > MaxExtractedTextChars)
                     {
                         textBuilder.Append(trimmed.AsSpan(0, Math.Max(0, MaxExtractedTextChars - textBuilder.Length)));
-                        break;
                     }
-                    textBuilder.AppendLine(trimmed);
+                    else
+                    {
+                        textBuilder.AppendLine(trimmed);
+                    }
                 }
             }
             catch (XmlException)
