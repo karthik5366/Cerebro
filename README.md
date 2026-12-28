@@ -4,7 +4,7 @@
 [![Entity Framework Core](https://img.shields.io/badge/Entity%20Framework-Core%2010.0.16-512BD4?logo=nuget&logoColor=white)](https://learn.microsoft.com/ef/core/)
 [![OpenRouter AI](https://img.shields.io/badge/AI%20Engine-OpenRouter%20Free%20Tier-blue)](https://openrouter.ai/)
 [![Database](https://img.shields.io/badge/Database-SQL%20Server%20%7C%20SQLite-CC292B?logo=microsoftsqlserver&logoColor=white)](https://www.microsoft.com/sql-server)
-[![Tests](https://img.shields.io/badge/Tests-xUnit%20Passing%20(76%2F76)-brightgreen?logo=xunit&logoColor=white)](https://xunit.net/)
+[![Tests](https://img.shields.io/badge/Tests-xUnit%20Passing%20(87%2F87)-brightgreen?logo=xunit&logoColor=white)](https://xunit.net/)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-blue?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -40,7 +40,7 @@
 - 🛡️ **Security-Hardened Web Layer:**
   - DOM XSS protections (`textContent` + `createElement` for user messages and filenames; `DOMPurify 3.1.6` + pinned `marked 15.0.12` with verified SHA-384 SRI hashes for AI Markdown).
   - Prompt-injection boundaries placing untrusted study material inside `<study_material>...</study_material>` tags in the `user` role with explicit anti-injection instructions and escaped closing tags.
-  - Security headers middleware (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and `Content-Security-Policy`).
+  - Security headers middleware (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and strict `Content-Security-Policy` with zero `'unsafe-inline'` or `'unsafe-eval'`: `script-src 'self' https://cdn.jsdelivr.net; script-src-attr 'none'; style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com; style-src-attr 'none'`). All app scripts and styles live in static files under `wwwroot/js/` and `wwwroot/css/` using unobtrusive `addEventListener` handlers.
   - Anti-forgery CSRF enforcement, hardened Identity policy (min 8 chars + upper/lower/digit, 5-attempt lockout), and `HttpOnly`/`SameSite=Lax`/`Secure` cookies.
   - Centralized `IDocumentAccessService` enforcing strict multi-tenant ownership checks and empty-`userId` guards across documents, quizzes, and attempts.
 - 🚀 **Deterministic Server-Side Grading:** Sub-millisecond C# grading with null-safe, case-insensitive matching and valid-question-ID filtering.
@@ -49,7 +49,7 @@
 - 🗄️ **Dual Database Support & Health Check:** SQL Server LocalDB by default, or config-selectable `Database:Provider = "Sqlite"` for Linux/macOS/CI demos, plus a `/health` database connectivity endpoint.
 - 👤 **Background Guest Cleanup:** Periodic `BackgroundService` deleting stale anonymous guest accounts older than 7 days via FK-safe `ExecuteDeleteAsync()` bulk deletes without loading blobs into RAM.
 - 🖨️ **Print / PDF Worksheet Engine:** Dedicated `@media print` styling for clean, printable practice worksheets.
-- 🧪 **76 Automated Unit & Integration Tests:** Covers AI generation, chat, prompt boundaries, upload security, rate limiting, concurrency, ownership/IDOR, and full `WebApplicationFactory<Program>` HTTP flows on SQLite.
+- 🧪 **87 Automated Unit, Integration & E2E Tests:** Covers AI generation, chat, prompt boundaries, upload security, rate limiting, concurrency, ownership/IDOR, CSP/HTML audits, and full `WebApplicationFactory<Program>` + loopback mock OpenRouter HTTP server flows on SQLite (zero live or paid API calls).
 
 ---
 
@@ -87,7 +87,7 @@ Cerebro/
 | **AI Inference** | OpenRouter API (`openrouter/free`) | Text & Vision LLM orchestration with fallback |
 | **Document Parsers** | `PdfPig` 0.1.9, `System.IO.Compression` | Safe PDF, DOCX, TXT, and image ingestion |
 | **Frontend** | Bootstrap 5.3, `marked@15.0.12`, `DOMPurify@3.1.6` | Responsive UI with SRI-pinned, XSS-sanitized Markdown |
-| **Testing & CI** | xUnit 2.9.3, Moq, `Mvc.Testing`, Coverlet, GitHub Actions | 76 unit & integration tests, format check, vulnerability audit, coverage |
+| **Testing & CI** | xUnit 2.9.3, Moq, `Mvc.Testing`, Coverlet, GitHub Actions | 87 unit, integration & E2E tests (mock OpenRouter server), format check, vulnerability audit, coverage |
 
 ---
 
@@ -164,7 +164,7 @@ See [`appsettings.example.json`](appsettings.example.json) for all supported key
 # Release build (warnings as errors)
 dotnet build Cerebro.slnx --configuration Release
 
-# Full test suite with XPlat code coverage (76/76 passing in ~3s)
+# Full test suite with XPlat code coverage (87/87 passing in ~7s; uses local mock OpenRouter server)
 dotnet test Cerebro.Tests/Cerebro.Tests.csproj --configuration Release --collect:"XPlat Code Coverage"
 
 # Verify formatting & zero vulnerable packages
@@ -174,19 +174,23 @@ dotnet list Cerebro.slnx package --vulnerable --include-transitive
 
 | Test Class | Tests | Focus |
 | :--- | :---: | :--- |
-| `AiQuizServiceTests` | 15 | JSON extraction, strict count/option validation, exponential backoff, 401/429, vision fallback, prompt sanitization |
+| `AiQuizServiceTests` | 16 | JSON extraction, strict count/option validation, exponential backoff, 401/429, vision fallback, prompt sanitization |
 | `DocumentParserSecurityTests` | 12 | Magic-byte spoofing, DOCX zip-bomb entry/size caps, corrupt archives, path traversal, UTF-8 paste cap |
-| `IntegrationTests` | 10 | `WebApplicationFactory<Program>` on SQLite: `/health`, security headers, Admin RBAC, CSRF, IDOR, History projection |
+| `IntegrationTests` | 11 | `WebApplicationFactory<Program>` on SQLite: `/health`, strict CSP header & rendered HTML audit, Admin RBAC, CSRF, IDOR, History projection |
 | `TruncateSafelyTests` | 8 | Sentence-boundary truncation, hard-cut fallback, markdown fence & prose-wrapped JSON extraction |
+| `EndToEndFlowTests` | 7 | Full HTTP wire E2E via loopback Kestrel mock OpenRouter server (no paid/live API calls): auth/lockout/RBAC, uploads, quiz retry/atomicity/vision fallback, grading/anti-cheat review/history SQL projection, chat prompt boundary/429/400/502, IDOR, static JS/CSS MIME checks |
 | `QuizRateLimitServiceTests` | 7 | Thread-safe concurrency, `>= 60s` remaining math, independent `quizgen`/`chat` buckets |
 | `ChatWithNotesTests` | 6 | Missing key, multimodal prefix strip, `<study_material>` delimiter escaping, 401/429, usage tokens |
 | `GradingServiceTests` | 5 | Full/zero/partial scoring, case-insensitivity, null safety |
 | `OwnershipAccessTests` | 5 | Cross-user isolation & empty-`userId` guards |
+| `MultimodalParserTests` | 4 | Valid PNG magic bytes, hybrid text+image parsing, text-cap trailing image handling |
 | `DocumentParserTests` | 3 | Empty list, disallowed extension, short paste |
-| `MultimodalParserTests` | 3 | Valid PNG magic bytes, hybrid text+image parsing |
 | `CurrentUserServiceTests` | 2 | Read-only anonymous GET (no guest DB row) & concurrent guest creation race |
+| `GuestCleanupServiceTests` | 1 | 7-day stale guest cleanup retention via bulk delete |
 
-**Coverage:** `68.39%` line coverage (`978/1430`) and `47.65%` branch coverage (`375/787`) across application code (excluding generated EF Core migrations). Total line coverage including generated migration files is `28.16%` (`978/3472`).
+**Coverage:** `90.92%` line coverage (`1312/1443`) and `74.78%` branch coverage (`593/793`) across application code (excluding generated EF Core migrations). Total line coverage including generated migration files is `37.65%` (`1312/3485`).
+
+> **Note:** Automated tests never call the live OpenRouter API; `EndToEndFlowTests` spins up an in-process loopback Kestrel mock server on `127.0.0.1:0`. Live AI quiz generation and chat still require a configured `AiService:ApiKey`.
 
 ---
 
