@@ -139,6 +139,8 @@ See [`appsettings.example.json`](appsettings.example.json) for all supported key
 | `AdminSeed__Email` | `admin@cerebro.local` | Seeded admin email |
 | `AdminSeed__Password` | Dev-only `Admin@123` | Required in non-Development environments |
 | `AiService__ApiKey` | Placeholder | OpenRouter API key |
+| `AiService__Endpoint` | `https://openrouter.ai/api/v1/chat/completions` | Chat completions endpoint URL |
+| `AiService__Referer` | `https://localhost:7286` | `HTTP-Referer` header sent to OpenRouter |
 | `AiService__ModelId` | `openrouter/free` | Primary text model |
 | `AiService__VisionModelId` | `meta-llama/llama-3.2-11b-vision-instruct:free` | Vision fallback model |
 | `AiService__TimeoutSeconds` | `60` | Per-attempt AI timeout (5–300 s) |
