@@ -4,9 +4,13 @@
     ViewData["Title"] = "Study Chatbot";
 }
 
-<!-- marked.js (Markdown) + DOMPurify (XSS Sanitizer) -->
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<!-- marked.js (Markdown) + DOMPurify (XSS Sanitizer) with pinned versions & verified SRI -->
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"
+        integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+"
+        crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"
+        integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a"
+        crossorigin="anonymous"></script>
 
 <style>
     .chat-bubble-ai {
@@ -131,14 +135,24 @@
     function scrollToBottom() { chatBox.scrollTop = chatBox.scrollHeight; }
 
     function appendUserMessage(text) {
-        const msgHtml = `
-                <div class="d-flex gap-3 mb-4 justify-content-end">
-                    <div class="chat-bubble-user p-3 shadow-sm" style="max-width: 85%;">
-                        <strong>You:</strong>
-                        <div class="mt-1">${DOMPurify.sanitize(text)}</div>
-                    </div>
-                </div>`;
-        messagesContainer.insertAdjacentHTML('beforeend', msgHtml);
+        const wrapper = document.createElement('div');
+        wrapper.className = 'd-flex gap-3 mb-4 justify-content-end';
+
+        const bubble = document.createElement('div');
+        bubble.className = 'chat-bubble-user p-3 shadow-sm';
+        bubble.style.maxWidth = '85%';
+
+        const label = document.createElement('strong');
+        label.textContent = 'You:';
+
+        const body = document.createElement('div');
+        body.className = 'mt-1';
+        body.textContent = text;
+
+        bubble.appendChild(label);
+        bubble.appendChild(body);
+        wrapper.appendChild(bubble);
+        messagesContainer.appendChild(wrapper);
         scrollToBottom();
     }
 
@@ -183,7 +197,7 @@
             const data = await response.json();
             typingIndicator.classList.add('d-none');
 
-            if (data.success) {
+            if (response.ok && data.success) {
                 appendAiMessage(data.reply);
             } else {
                 appendAiMessage(`⚠️ **Error:** ${data.error || 'Failed to get response'}`);

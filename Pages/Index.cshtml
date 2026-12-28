@@ -172,9 +172,15 @@
 
 <script>
     function updateFilesList(input) {
+        const hint = document.getElementById('filesHint');
         if (input.files && input.files.length > 0) {
-            let names = Array.from(input.files).map(f => f.name).join(", ");
-            document.getElementById('filesHint').innerHTML = `<strong class="text-success">${input.files.length} file(s) selected:</strong> ${names}`;
+            const names = Array.from(input.files).map(f => f.name).join(", ");
+            const strong = document.createElement('strong');
+            strong.className = 'text-success';
+            strong.textContent = `${input.files.length} file(s) selected: `;
+            hint.textContent = '';
+            hint.appendChild(strong);
+            hint.appendChild(document.createTextNode(names));
         }
     }
 

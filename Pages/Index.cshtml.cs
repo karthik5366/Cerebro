@@ -1,13 +1,17 @@
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
 using System.Text.Json;
 using Cerebro.Data;
 using Cerebro.Models;
 using Cerebro.Models.Dtos;
+using Cerebro.Options;
 using Cerebro.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
 
 namespace Cerebro.Pages;
 
+[RequestSizeLimit(12_000_000)]
+[RequestFormLimits(MultipartBodyLengthLimit = 12_000_000)]
 public class IndexModel : PageModel
 {
     private readonly ApplicationDbContext _db;
@@ -15,19 +19,22 @@ public class IndexModel : PageModel
     private readonly IAiQuizService _ai;
     private readonly ICurrentUserService _currentUserService;
     private readonly IQuizRateLimitService _rateLimiter;
+    private readonly AiServiceOptions _aiOptions;
 
     public IndexModel(
         ApplicationDbContext db,
         IDocumentParserService parser,
         IAiQuizService ai,
         ICurrentUserService currentUserService,
-        IQuizRateLimitService rateLimiter)
+        IQuizRateLimitService rateLimiter,
+        IOptions<AiServiceOptions> aiOptions)
     {
         _db = db;
         _parser = parser;
         _ai = ai;
         _currentUserService = currentUserService;
         _rateLimiter = rateLimiter;
+        _aiOptions = aiOptions.Value;
     }
 
     [TempData] public string? Message { get; set; }
@@ -44,7 +51,7 @@ public class IndexModel : PageModel
         var (valid, bundle, err) = await _parser.ParseFilesAsync(documentFiles);
         if (!valid) return ReturnError(err);
 
-        return await ProcessAndGenerateQuizAsync(bundle, questionCount, difficulty);
+        return await ProcessAndGenerateQuizAsync(bundle, questionCount, difficulty, HttpContext.RequestAborted);
     }
 
     // Multi-File Upload -> Open Chatbot
@@ -53,7 +60,10 @@ public class IndexModel : PageModel
         var (valid, bundle, err) = await _parser.ParseFilesAsync(documentFiles);
         if (!valid) return ReturnError(err);
 
-        var doc = await SaveDocumentBundleAsync(bundle);
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
+        var doc = BuildDocumentEntity(bundle, currentUserId);
+        _db.StudyDocuments.Add(doc);
+        await _db.SaveChangesAsync(HttpContext.RequestAborted);
         return RedirectToPage("/Chat", new { id = doc.Id });
     }
 
@@ -67,8 +77,11 @@ public class IndexModel : PageModel
         var (valid, bundle, err) = _parser.ParsePastedText(pastedContent);
         if (!valid) return ReturnError(err);
 
-        bundle.DisplayFileName = string.IsNullOrWhiteSpace(pastedTitle) ? "Pasted Notes" : pastedTitle.Trim();
-        return await ProcessAndGenerateQuizAsync(bundle, questionCount, difficulty);
+        bundle.DisplayFileName = string.IsNullOrWhiteSpace(pastedTitle)
+            ? "Pasted Notes"
+            : DocumentParserService.SanitizeFileName(pastedTitle);
+
+        return await ProcessAndGenerateQuizAsync(bundle, questionCount, difficulty, HttpContext.RequestAborted);
     }
 
     // Pasted Notes -> Open Chatbot
@@ -77,87 +90,100 @@ public class IndexModel : PageModel
         var (valid, bundle, err) = _parser.ParsePastedText(pastedContent);
         if (!valid) return ReturnError(err);
 
-        bundle.DisplayFileName = string.IsNullOrWhiteSpace(pastedTitle) ? "Pasted Notes" : pastedTitle.Trim();
-        var doc = await SaveDocumentBundleAsync(bundle);
+        bundle.DisplayFileName = string.IsNullOrWhiteSpace(pastedTitle)
+            ? "Pasted Notes"
+            : DocumentParserService.SanitizeFileName(pastedTitle);
+
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
+        var doc = BuildDocumentEntity(bundle, currentUserId);
+        _db.StudyDocuments.Add(doc);
+        await _db.SaveChangesAsync(HttpContext.RequestAborted);
         return RedirectToPage("/Chat", new { id = doc.Id });
     }
 
-    // Unified DRY Generator Pipeline
-    private async Task<IActionResult> ProcessAndGenerateQuizAsync(ParsedDocumentBundle bundle, int questionCount, string difficulty)
+    // Unified atomic generator pipeline: call AI FIRST, persist Doc + Quiz + TokenLog in one SaveChangesAsync
+    private async Task<IActionResult> ProcessAndGenerateQuizAsync(
+        ParsedDocumentBundle bundle,
+        int questionCount,
+        string difficulty,
+        CancellationToken ct)
     {
         var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
 
-        // #18: one AI generation per user per 30 seconds
-        if (!_rateLimiter.TryAcquire(currentUserId, out var rateMessage))
+        var cooldown = TimeSpan.FromSeconds(_aiOptions.QuizCooldownSeconds);
+        if (!_rateLimiter.TryAcquire(currentUserId, "quizgen", cooldown, out _, out var rateMessage))
             return ReturnError(rateMessage);
 
-        var doc = await SaveDocumentBundleAsync(bundle);
-
+        var safeDifficulty = AiPromptBuilder.NormalizeDifficulty(difficulty);
         var (success, dto, pTokens, cTokens, modelUsed, aiErr) = await _ai.GenerateQuizAsync(
             bundle.CombinedText,
             bundle.ImageBase64Uris,
             questionCount,
-            difficulty);
+            safeDifficulty,
+            ct);
 
         if (!success || dto == null)
             return ReturnError(aiErr);
 
+        var doc = BuildDocumentEntity(bundle, currentUserId);
         var quiz = CreateSafeQuizEntity(doc, dto, currentUserId, pTokens, cTokens, modelUsed);
+
+        _db.StudyDocuments.Add(doc);
         _db.Quizzes.Add(quiz);
         _db.TokenLogs.Add(new TokenLog
         {
             UserId = currentUserId,
-            ModelName = modelUsed, // real model, not hardcoded
+            ModelName = string.IsNullOrWhiteSpace(modelUsed) ? _aiOptions.ModelId : Truncate(modelUsed, 100),
             PromptTokens = pTokens,
             CompletionTokens = cTokens,
             TimestampUtc = DateTime.UtcNow
         });
 
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(ct);
         return RedirectToPage("/TakeQuiz", new { id = quiz.Id });
     }
 
-    private async Task<StudyDocument> SaveDocumentBundleAsync(ParsedDocumentBundle bundle)
+    private static StudyDocument BuildDocumentEntity(ParsedDocumentBundle bundle, string userId)
     {
-        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
-
-        // Serialize image URIs and text together if multimodal
         var storedContent = bundle.ImageBase64Uris.Count > 0
             ? ParsedDocumentBundle.MultimodalPrefix + JsonSerializer.Serialize(new { text = bundle.CombinedText, images = bundle.ImageBase64Uris })
             : bundle.CombinedText;
 
-        var doc = new StudyDocument
+        return new StudyDocument
         {
-            UserId = currentUserId,
+            UserId = userId,
             FileName = Truncate(bundle.DisplayFileName, 255),
             ContentType = bundle.PrimaryContentType,
             FileSizeKB = bundle.TotalSizeKB,
             ExtractedText = storedContent,
             UploadedAtUtc = DateTime.UtcNow
         };
-
-        _db.StudyDocuments.Add(doc);
-        await _db.SaveChangesAsync();
-        return doc;
     }
 
-    // DB Truncation Guard to prevent SQL Length Exceptions
-    private Quiz CreateSafeQuizEntity(StudyDocument doc, AiQuizDto dto, string userId, int pTokens, int cTokens, string modelUsed)
+    // DB Truncation & Null-Safety Guard to prevent SQL Length / NullRef exceptions
+    private static Quiz CreateSafeQuizEntity(StudyDocument doc, AiQuizDto dto, string userId, int pTokens, int cTokens, string modelUsed)
     {
         var quiz = new Quiz
         {
-            DocumentId = doc.Id,
+            Document = doc,
             CreatedByUserId = userId,
             Title = Truncate(string.IsNullOrWhiteSpace(dto.Title) ? $"Quiz: {doc.FileName}" : dto.Title, 200),
-            ModelUsed = string.IsNullOrWhiteSpace(modelUsed) ? "openrouter/free" : modelUsed,
+            ModelUsed = string.IsNullOrWhiteSpace(modelUsed) ? "openrouter/free" : Truncate(modelUsed, 100),
             PromptTokensUsed = pTokens,
             CompletionTokensUsed = cTokens,
             CreatedAtUtc = DateTime.UtcNow
         };
 
         byte idx = 1;
-        foreach (var q in dto.Questions)
+        foreach (var q in dto.Questions ?? new List<AiQuestionDto>())
         {
+            if (q == null)
+                continue;
+
+            var correctOpt = AiQuizService.NormalizeCorrectOption(q.CorrectOption);
+            if (correctOpt == null)
+                continue;
+
             quiz.Questions.Add(new Question
             {
                 OrderIndex = idx++,
@@ -166,7 +192,7 @@ public class IndexModel : PageModel
                 OptionB = Truncate(q.OptionB, 500),
                 OptionC = Truncate(q.OptionC, 500),
                 OptionD = Truncate(q.OptionD, 500),
-                CorrectOption = Truncate(q.CorrectOption.ToUpperInvariant(), 1),
+                CorrectOption = correctOpt,
                 Explanation = Truncate(q.Explanation, 1000)
             });
         }

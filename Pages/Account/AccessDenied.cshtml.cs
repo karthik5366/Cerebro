@@ -4,5 +4,18 @@ namespace Cerebro.Pages.Account;
 
 public class AccessDeniedModel : PageModel
 {
-    public void OnGet() { }
+    private readonly ILogger<AccessDeniedModel> _logger;
+
+    public AccessDeniedModel(ILogger<AccessDeniedModel> logger)
+    {
+        _logger = logger;
+    }
+
+    public void OnGet()
+    {
+        _logger.LogWarning(
+            "Access denied for user {User} on path {Path}",
+            User.Identity?.Name ?? "anonymous",
+            HttpContext.Request.Query["ReturnUrl"].ToString());
+    }
 }
