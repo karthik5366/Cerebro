@@ -3,6 +3,41 @@
 @{
     ViewData["Title"] = "Privacy Policy";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<div class="container py-4" style="max-width: 820px;">
+    <h1 class="fw-bold mb-3">@ViewData["Title"]</h1>
+    <p class="text-muted">Effective date: December 2026</p>
+
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body p-4">
+            <h5 class="fw-bold">Guest Sessions & Data Retention</h5>
+            <p class="mb-0 text-secondary">
+                Cerebro.NET supports anonymous guest sessions so you can try the study studio without registering.
+                Guest data is isolated by an encrypted HTTP-only session cookie and automatically deleted after 7 days of inactivity
+                by a background cleanup job. Registered accounts retain their documents, quizzes, and attempt history until deleted.
+            </p>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body p-4">
+            <h5 class="fw-bold">AI Processing Disclosure</h5>
+            <p class="mb-0 text-secondary">
+                When you generate a quiz or send a chat message, the relevant portion of your uploaded study material
+                (or slide images in multimodal mode) is transmitted to the configured AI provider endpoint (OpenRouter by default)
+                solely to fulfill your request. Avoid uploading confidential, regulated, or sensitive personal data.
+                Server logs record operational metadata (status codes, model IDs, and token counts) without logging document text or API keys.
+            </p>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-4">
+            <h5 class="fw-bold">Cookies & Security</h5>
+            <p class="mb-0 text-secondary">
+                Essential HTTP-only cookies are used strictly for authentication, anti-forgery (CSRF) protection, and guest session isolation.
+                No third-party advertising or tracking cookies are set.
+            </p>
+        </div>
+    </div>
+</div>

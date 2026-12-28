@@ -1,9 +1,9 @@
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
 using System.Text.Json;
 using Cerebro.Data;
 using Cerebro.Models;
 using Cerebro.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Cerebro.Pages;
 
@@ -37,7 +37,10 @@ public class TakeQuizModel : PageModel
 
     public async Task<IActionResult> OnGetAsync(int id)
     {
-        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext, createGuestIfMissing: false);
+        if (string.IsNullOrEmpty(currentUserId))
+            return NotFound();
+
         Quiz = await _documentAccess.GetOwnedQuizAsync(id, currentUserId);
 
         if (Quiz == null) return NotFound();
@@ -47,13 +50,21 @@ public class TakeQuizModel : PageModel
 
     public async Task<IActionResult> OnPostAsync(int id)
     {
-        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext, createGuestIfMissing: false);
+        if (string.IsNullOrEmpty(currentUserId))
+            return NotFound();
+
         Quiz = await _documentAccess.GetOwnedQuizAsync(id, currentUserId);
 
         if (Quiz == null) return NotFound();
         Questions = Quiz.Questions.ToList();
 
-        SubmittedAnswers = Answers ?? new();
+        // Filter submitted answers strictly to valid question IDs belonging to this quiz
+        var validIds = Questions.Select(q => q.Id).ToHashSet();
+        SubmittedAnswers = (Answers ?? new())
+            .Where(kv => validIds.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+            .ToDictionary(kv => kv.Key, kv => kv.Value.Trim().ToUpperInvariant());
+
         var (correct, pct) = _grader.Grade(Questions, SubmittedAnswers);
         CorrectCount = correct;
         ScorePercentage = pct;

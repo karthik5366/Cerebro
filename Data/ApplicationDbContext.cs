@@ -1,6 +1,6 @@
-﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore;
 using Cerebro.Models;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cerebro.Data;
 
@@ -66,5 +66,21 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .WithMany(u => u.TokenLogs)
             .HasForeignKey(t => t.UserId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // Query performance indexes
+        builder.Entity<TokenLog>()
+            .HasIndex(t => t.TimestampUtc);
+
+        builder.Entity<ApplicationUser>()
+            .HasIndex(u => u.CreatedAtUtc);
+
+        builder.Entity<StudyDocument>()
+            .HasIndex(d => new { d.UserId, d.UploadedAtUtc });
+
+        builder.Entity<QuizAttempt>()
+            .HasIndex(a => new { a.StudentId, a.CompletedAtUtc });
+
+        builder.Entity<Quiz>()
+            .HasIndex(q => new { q.CreatedByUserId, q.CreatedAtUtc });
     }
 }

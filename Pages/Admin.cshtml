@@ -35,8 +35,9 @@
         </div>
         <div class="col-md-3">
             <div class="card shadow-sm border-0 bg-dark text-white p-3">
-                <div class="small text-uppercase opacity-75 fw-bold">Est. Tokens Used</div>
+                <div class="small text-uppercase opacity-75 fw-bold">Total Tokens Used</div>
                 <div class="display-6 fw-bold">@Model.TotalTokensUsed</div>
+                <div class="small opacity-75">@Model.TotalPromptTokens prompt / @Model.TotalCompletionTokens completion</div>
             </div>
         </div>
     </div>
@@ -53,29 +54,35 @@
             }
             else
             {
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Timestamp</th>
-                            <th>Student ID</th>
-                            <th>AI Model</th>
-                            <th>Prompt Tokens</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var log in Model.Logs)
-                        {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
                             <tr>
-                                <td>@log.TimestampUtc.ToLocalTime().ToString("g")</td>
-                                <td><code>@log.UserId</code></td>
-                                <td><span class="badge bg-secondary">@log.ModelName</span></td>
-                                <td>@log.PromptTokens tokens</td>
-                                <td><span class="badge bg-success">Success</span></td>
+                                <th>Timestamp</th>
+                                <th>User ID</th>
+                                <th>AI Model</th>
+                                <th>Prompt</th>
+                                <th>Completion</th>
+                                <th>Total</th>
+                                <th>Status</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach (var log in Model.Logs)
+                            {
+                                <tr>
+                                    <td>@log.TimestampUtc.ToLocalTime().ToString("g")</td>
+                                    <td><code>@log.UserId</code></td>
+                                    <td><span class="badge bg-secondary">@log.ModelName</span></td>
+                                    <td>@log.PromptTokens</td>
+                                    <td>@log.CompletionTokens</td>
+                                    <td class="fw-semibold">@(log.PromptTokens + log.CompletionTokens)</td>
+                                    <td><span class="badge bg-success">Success</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
         </div>
     </div>

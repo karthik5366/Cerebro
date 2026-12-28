@@ -17,7 +17,7 @@ namespace Cerebro.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.8")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -78,6 +78,8 @@ namespace Cerebro.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
 
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");
@@ -181,9 +183,9 @@ namespace Cerebro.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedByUserId");
-
                     b.HasIndex("DocumentId");
+
+                    b.HasIndex("CreatedByUserId", "CreatedAtUtc");
 
                     b.ToTable("Quizzes");
                 });
@@ -223,7 +225,7 @@ namespace Cerebro.Migrations
 
                     b.HasIndex("QuizId");
 
-                    b.HasIndex("StudentId");
+                    b.HasIndex("StudentId", "CompletedAtUtc");
 
                     b.ToTable("QuizAttempts");
                 });
@@ -262,7 +264,7 @@ namespace Cerebro.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "UploadedAtUtc");
 
                     b.ToTable("StudyDocuments");
                 });
@@ -294,6 +296,8 @@ namespace Cerebro.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TimestampUtc");
 
                     b.HasIndex("UserId");
 

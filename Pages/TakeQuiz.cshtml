@@ -67,7 +67,7 @@
                     <div class="d-flex flex-column gap-2">
                         @foreach (var opt in new[] { ("A", q.OptionA), ("B", q.OptionB), ("C", q.OptionC), ("D", q.OptionD) })
                         {
-                            var isThisSelected = selected == opt.Item1;
+                            var isThisSelected = string.Equals(selected, opt.Item1, StringComparison.OrdinalIgnoreCase);
                             var highlightClass = "";
                             if (Model.IsGraded)
                             {

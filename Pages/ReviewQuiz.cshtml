@@ -62,7 +62,7 @@
                 <div class="list-group mb-2">
                     @foreach (var opt in new[] { ("A", q.OptionA), ("B", q.OptionB), ("C", q.OptionC), ("D", q.OptionD) })
                     {
-                        var isSelectedByStudent = submittedOpt == opt.Item1;
+                        var isSelectedByStudent = string.Equals(submittedOpt, opt.Item1, StringComparison.OrdinalIgnoreCase);
                         var cardClass = "";
 
                         if (isSelectedByStudent)
