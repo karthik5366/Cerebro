@@ -1,6 +1,6 @@
-using Microsoft.EntityFrameworkCore;
 using Cerebro.Data;
 using Cerebro.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cerebro.Services;
 
@@ -11,23 +11,42 @@ public interface IDocumentAccessService
     Task<QuizAttempt?> GetOwnedAttemptAsync(int attemptId, string userId);
 }
 
-public class DocumentAccessService : IDocumentAccessService
+public sealed class DocumentAccessService : IDocumentAccessService
 {
     private readonly ApplicationDbContext _db;
+
     public DocumentAccessService(ApplicationDbContext db) => _db = db;
 
-    public Task<StudyDocument?> GetOwnedDocumentAsync(int documentId, string userId) =>
-        _db.StudyDocuments.FirstOrDefaultAsync(d => d.Id == documentId && d.UserId == userId);
+    public Task<StudyDocument?> GetOwnedDocumentAsync(int documentId, string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return Task.FromResult<StudyDocument?>(null);
 
-    public Task<Quiz?> GetOwnedQuizAsync(int quizId, string userId) =>
-        _db.Quizzes
+        return _db.StudyDocuments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == documentId && d.UserId == userId);
+    }
+
+    public Task<Quiz?> GetOwnedQuizAsync(int quizId, string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return Task.FromResult<Quiz?>(null);
+
+        return _db.Quizzes
+            .AsNoTracking()
             .Include(q => q.Document)
             .Include(q => q.Questions.OrderBy(x => x.OrderIndex))
             .FirstOrDefaultAsync(q => q.Id == quizId && q.CreatedByUserId == userId);
+    }
 
-    public Task<QuizAttempt?> GetOwnedAttemptAsync(int attemptId, string userId) =>
-        _db.QuizAttempts
+    public Task<QuizAttempt?> GetOwnedAttemptAsync(int attemptId, string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return Task.FromResult<QuizAttempt?>(null);
+
+        return _db.QuizAttempts
             .Include(a => a.Quiz)
             .ThenInclude(q => q.Questions.OrderBy(x => x.OrderIndex))
             .FirstOrDefaultAsync(a => a.Id == attemptId && a.StudentId == userId);
+    }
 }

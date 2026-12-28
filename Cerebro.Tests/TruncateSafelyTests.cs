@@ -34,6 +34,7 @@ public class TruncateSafelyTests
     [Theory]
     [InlineData("```json\n{\"a\":1}\n```", "{\"a\":1}")]
     [InlineData("```\n{\"a\":1}\n```", "{\"a\":1}")]
+    [InlineData("Here is your JSON:\n{\"a\":1}\nHope this helps!", "{\"a\":1}")]
     [InlineData("{\"a\":1}", "{\"a\":1}")]
     [InlineData("", "")]
     public void StripMarkdownFences_HandlesAllVariants(string input, string expected)

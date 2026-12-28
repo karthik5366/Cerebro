@@ -1,8 +1,8 @@
+using System.ComponentModel.DataAnnotations;
+using Cerebro.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using System.ComponentModel.DataAnnotations;
-using Cerebro.Models;
 
 namespace Cerebro.Pages.Account;
 
@@ -27,7 +27,7 @@ public class RegisterModel : PageModel
         [Required, EmailAddress]
         public string Email { get; set; } = string.Empty;
 
-        [Required, MinLength(6)]
+        [Required, MinLength(8, ErrorMessage = "Password must be at least 8 characters and include uppercase, lowercase, and a digit.")]
         public string Password { get; set; } = string.Empty;
 
         [Required, Compare(nameof(Password))]

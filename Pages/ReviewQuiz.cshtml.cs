@@ -1,8 +1,8 @@
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
 using System.Text.Json;
 using Cerebro.Models;
 using Cerebro.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Cerebro.Pages;
 
@@ -24,7 +24,8 @@ public class ReviewQuizModel : PageModel
     // P0 IDOR Fix: User can only review THEIR OWN attempts
     public async Task<IActionResult> OnGetAsync(int id)
     {
-        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext);
+        var currentUserId = await _currentUserService.GetCurrentUserIdAsync(User, HttpContext, createGuestIfMissing: false);
+        if (string.IsNullOrEmpty(currentUserId)) return NotFound();
 
         Attempt = await _documentAccess.GetOwnedAttemptAsync(id, currentUserId);
 

@@ -8,6 +8,7 @@ namespace Cerebro.Tests;
 
 public class MultimodalParserTests
 {
+    private static readonly byte[] ValidPngBytes = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00 };
     private readonly DocumentParserService _parser = new();
 
     private static IFormFile MockFile(string name, byte[] bytes)
@@ -15,7 +16,7 @@ public class MultimodalParserTests
         var mock = new Mock<IFormFile>();
         mock.Setup(f => f.FileName).Returns(name);
         mock.Setup(f => f.Length).Returns(bytes.Length);
-        mock.Setup(f => f.OpenReadStream()).Returns(new MemoryStream(bytes));
+        mock.Setup(f => f.OpenReadStream()).Returns(() => new MemoryStream(bytes));
         mock.Setup(f => f.CopyToAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
             .Returns<Stream, CancellationToken>((stream, _) =>
             {
@@ -29,8 +30,8 @@ public class MultimodalParserTests
     public async Task ParseFiles_TextPlusImage_PreservesBoth()
     {
         var txt = MockFile("notes.txt", Encoding.UTF8.GetBytes("Operating systems process scheduling notes."));
-        var png = MockFile("diagram.png", new byte[] { 0x89, 0x50, 0x4E, 0x47 });
-        var (valid, bundle, error) = await _parser.ParseFilesAsync(new List<IFormFile> { txt, png });
+        var png = MockFile("diagram.png", ValidPngBytes);
+        var (valid, bundle, _) = await _parser.ParseFilesAsync(new List<IFormFile> { txt, png });
 
         Assert.True(valid);
         Assert.Contains("notes.txt", bundle.CombinedText);
@@ -43,10 +44,11 @@ public class MultimodalParserTests
     [Fact]
     public async Task ParseFiles_ThreeImages_AllPreserved()
     {
-        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47 };
         var files = new List<IFormFile>
         {
-            MockFile("slide1.png", png), MockFile("slide2.png", png), MockFile("slide3.png", png)
+            MockFile("slide1.png", ValidPngBytes),
+            MockFile("slide2.png", ValidPngBytes),
+            MockFile("slide3.png", ValidPngBytes)
         };
         var (valid, bundle, _) = await _parser.ParseFilesAsync(files);
 
@@ -63,5 +65,19 @@ public class MultimodalParserTests
         Assert.True(valid);
         Assert.Empty(bundle.ImageBase64Uris);
         Assert.Equal("text/plain", bundle.PrimaryContentType);
+    }
+
+    [Fact]
+    public async Task ParseFiles_TextReachingCapBeforeImage_StillProcessesTrailingImage()
+    {
+        var hugeTxt = MockFile("huge.txt", Encoding.UTF8.GetBytes(new string('A', 510_000)));
+        var png = MockFile("trailing.png", ValidPngBytes);
+        var (valid, bundle, _) = await _parser.ParseFilesAsync(new List<IFormFile> { hugeTxt, png });
+
+        Assert.True(valid);
+        Assert.True(bundle.CombinedText.Length <= 500_000);
+        Assert.Single(bundle.ImageBase64Uris);
+        Assert.StartsWith("data:image/png;base64,", bundle.ImageBase64Uris[0]);
+        Assert.Equal("multipart/vision", bundle.PrimaryContentType);
     }
 }

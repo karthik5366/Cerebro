@@ -1,39 +1,74 @@
-using Microsoft.Extensions.Caching.Memory;
+using System.Collections.Concurrent;
 
 namespace Cerebro.Services;
 
 public interface IQuizRateLimitService
 {
     bool TryAcquire(string userId, out string message);
+    bool TryAcquire(string userId, string bucket, TimeSpan cooldown, out int retryAfterSeconds, out string message);
 }
 
-public class QuizRateLimitService : IQuizRateLimitService
+public sealed class QuizRateLimitService : IQuizRateLimitService
 {
-    private readonly IMemoryCache _cache;
-    private readonly TimeSpan _cooldown;
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastAcquired = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, object> _locks = new(StringComparer.Ordinal);
+    private readonly TimeSpan _defaultCooldown;
+    private readonly Func<DateTimeOffset> _utcNow;
 
-    public QuizRateLimitService(IMemoryCache cache, TimeSpan? cooldown = null)
+    public QuizRateLimitService(TimeSpan? cooldown = null, Func<DateTimeOffset>? utcNow = null)
     {
-        _cache = cache;
-        _cooldown = cooldown ?? TimeSpan.FromSeconds(30);
+        _defaultCooldown = cooldown ?? TimeSpan.FromSeconds(30);
+        _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 
-    public bool TryAcquire(string userId, out string message)
+    public bool TryAcquire(string userId, out string message) =>
+        TryAcquire(userId, "quizgen", _defaultCooldown, out _, out message);
+
+    public bool TryAcquire(string userId, string bucket, TimeSpan cooldown, out int retryAfterSeconds, out string message)
     {
+        retryAfterSeconds = 0;
         message = string.Empty;
-        var key = $"quizgen:{userId}";
 
-        if (_cache.TryGetValue(key, out DateTime lastRun))
+        if (cooldown <= TimeSpan.Zero)
+            return true;
+
+        var key = $"{bucket}:{userId}";
+        var keyLock = _locks.GetOrAdd(key, _ => new object());
+
+        lock (keyLock)
         {
-            var remaining = _cooldown - (DateTime.UtcNow - lastRun);
-            if (remaining > TimeSpan.Zero)
+            var now = _utcNow();
+            if (_lastAcquired.TryGetValue(key, out var lastRun))
             {
-                message = $"⏳ Please wait {remaining.Seconds + 1}s before generating another quiz.";
-                return false;
+                var remaining = cooldown - (now - lastRun);
+                if (remaining > TimeSpan.Zero)
+                {
+                    retryAfterSeconds = Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+                    var label = string.Equals(bucket, "chat", StringComparison.OrdinalIgnoreCase)
+                        ? "sending another message"
+                        : "generating another quiz";
+                    message = $"⏳ Please wait {retryAfterSeconds}s before {label}.";
+                    return false;
+                }
             }
-        }
 
-        _cache.Set(key, DateTime.UtcNow, _cooldown);
-        return true;
+            _lastAcquired[key] = now;
+            PruneStaleEntriesIfNeeded(now);
+            return true;
+        }
+    }
+
+    private void PruneStaleEntriesIfNeeded(DateTimeOffset now)
+    {
+        if (_lastAcquired.Count < 1000)
+            return;
+
+        var cutoff = now - TimeSpan.FromHours(1);
+        foreach (var pair in _lastAcquired)
+        {
+            // Keep _locks entries intact so concurrent callers can never acquire distinct lock objects for the same key.
+            if (pair.Value < cutoff)
+                _lastAcquired.TryRemove(pair);
+        }
     }
 }

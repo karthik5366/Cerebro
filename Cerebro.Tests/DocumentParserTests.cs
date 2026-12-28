@@ -1,4 +1,4 @@
-﻿using Cerebro.Services;
+using Cerebro.Services;
 using Microsoft.AspNetCore.Http;
 using Moq;
 using Xunit;

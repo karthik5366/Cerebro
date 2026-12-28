@@ -33,8 +33,11 @@ public class OwnershipAccessTests : IDisposable
             new ApplicationUser { Id = "user_bob", UserName = "bob@test.com" });
         var doc = new StudyDocument
         {
-            UserId = "user_alice", FileName = "notes.pdf", ContentType = "application/pdf",
-            FileSizeKB = 10, ExtractedText = "content"
+            UserId = "user_alice",
+            FileName = "notes.pdf",
+            ContentType = "application/pdf",
+            FileSizeKB = 10,
+            ExtractedText = "content"
         };
         _db.StudyDocuments.Add(doc);
         await _db.SaveChangesAsync();
@@ -52,13 +55,19 @@ public class OwnershipAccessTests : IDisposable
         _db.Users.Add(new ApplicationUser { Id = "user_alice", UserName = "alice@test.com" });
         var doc = new StudyDocument
         {
-            UserId = "user_alice", FileName = "n.txt", ContentType = "text/plain",
-            FileSizeKB = 1, ExtractedText = "t"
+            UserId = "user_alice",
+            FileName = "n.txt",
+            ContentType = "text/plain",
+            FileSizeKB = 1,
+            ExtractedText = "t"
         };
         _db.StudyDocuments.Add(doc);
         var quiz = new Quiz
         {
-            Document = doc, CreatedByUserId = "user_alice", Title = "Q", ModelUsed = "m"
+            Document = doc,
+            CreatedByUserId = "user_alice",
+            Title = "Q",
+            ModelUsed = "m"
         };
         _db.Quizzes.Add(quiz);
         await _db.SaveChangesAsync();
@@ -78,18 +87,27 @@ public class OwnershipAccessTests : IDisposable
             new ApplicationUser { Id = "user_bob", UserName = "bob@test.com" });
         var doc = new StudyDocument
         {
-            UserId = "user_alice", FileName = "n.txt", ContentType = "text/plain",
-            FileSizeKB = 1, ExtractedText = "t"
+            UserId = "user_alice",
+            FileName = "n.txt",
+            ContentType = "text/plain",
+            FileSizeKB = 1,
+            ExtractedText = "t"
         };
         _db.StudyDocuments.Add(doc);
         var quiz = new Quiz
         {
-            Document = doc, CreatedByUserId = "user_alice", Title = "Q", ModelUsed = "m"
+            Document = doc,
+            CreatedByUserId = "user_alice",
+            Title = "Q",
+            ModelUsed = "m"
         };
         _db.Quizzes.Add(quiz);
         var attempt = new QuizAttempt
         {
-            Quiz = quiz, StudentId = "user_alice", TotalQuestions = 5, CorrectAnswers = 3
+            Quiz = quiz,
+            StudentId = "user_alice",
+            TotalQuestions = 5,
+            CorrectAnswers = 3
         };
         _db.QuizAttempts.Add(attempt);
         await _db.SaveChangesAsync();
@@ -99,6 +117,16 @@ public class OwnershipAccessTests : IDisposable
 
         Assert.NotNull(forOwner);
         Assert.Null(forStranger);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task EmptyUserId_ReturnsNullForAllOwnershipChecks(string emptyUserId)
+    {
+        Assert.Null(await _access.GetOwnedDocumentAsync(1, emptyUserId));
+        Assert.Null(await _access.GetOwnedQuizAsync(1, emptyUserId));
+        Assert.Null(await _access.GetOwnedAttemptAsync(1, emptyUserId));
     }
 
     public void Dispose()

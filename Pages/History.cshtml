@@ -89,7 +89,7 @@
                                     {
                                         <tr>
                                             <td>@a.CompletedAtUtc.ToLocalTime().ToString("g")</td>
-                                            <td class="fw-bold">@a.Quiz.Title</td>
+                                            <td class="fw-bold">@a.QuizTitle</td>
                                             <td>@a.CorrectAnswers / @a.TotalQuestions correct</td>
                                             <td>
                                                 <span class="badge @(a.ScorePercentage >= 70 ? "bg-success" : "bg-danger") px-2 py-1">
@@ -104,7 +104,7 @@
                                                     <a asp-page="/TakeQuiz" asp-route-id="@a.QuizId" class="btn btn-sm btn-success" title="Retake Quiz">
                                                         <i class="bi bi-arrow-repeat me-1"></i> Retake
                                                     </a>
-                                                    <form method="post" asp-page-handler="DeleteAttempt" asp-route-id="@a.Id" onsubmit="return confirm('Delete this attempt record?');" class="m-0">
+                                                    <form method="post" asp-page-handler="DeleteAttempt" asp-route-id="@a.Id" data-confirm="Delete this attempt record?" class="m-0">
                                                         <button type="submit" class="btn btn-sm btn-outline-danger">
                                                             <i class="bi bi-trash"></i>
                                                         </button>
@@ -146,8 +146,8 @@
                                         <tr>
                                             <td>@q.CreatedAtUtc.ToLocalTime().ToString("g")</td>
                                             <td class="fw-bold">@q.Title</td>
-                                            <td><span class="badge bg-light text-dark border">@q.Document.FileName</span></td>
-                                            <td>@q.Questions.Count MCQs</td>
+                                            <td><span class="badge bg-light text-dark border">@q.DocumentFileName</span></td>
+                                            <td>@q.QuestionCount MCQs</td>
                                             <td class="text-end">
                                                 <div class="d-inline-flex gap-2">
                                                     <a asp-page="/TakeQuiz" asp-route-id="@q.Id" class="btn btn-sm btn-primary fw-bold">
